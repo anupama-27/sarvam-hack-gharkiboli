@@ -1,0 +1,6 @@
+sarvamai>=0.1.52
+fastapi>=0.115
+uvicorn[standard]>=0.30
+python-multipart>=0.0.9
+python-dotenv
+truststore>=1.0

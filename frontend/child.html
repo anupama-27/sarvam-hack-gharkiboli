@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ghar Ki Boli</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<div class="wrap">
+  <h1 id="title">Ghar Ki Boli 🏡</h1>
+  <p class="sub" id="subtitle"></p>
+  <div id="error" class="error" hidden></div>
+
+  <section id="voiceCard" class="card" hidden>
+    <h2>1. Clone your voice</h2>
+    <p class="sub">Read this aloud for 10–15 seconds, warmly, like you're talking to her. This is how she'll hear you.</p>
+    <div class="script" id="readText">Hi, it's me. I hope you're doing well today. I had a lovely breakfast this morning, and now I'm sitting by the window with a cup of tea, thinking about you. I can't wait to tell you all about my week.</div>
+    <label class="row"><input id="consent" type="checkbox">
+      <span class="grow">I consent to Sarvam creating an AI copy of my voice. Messages in this voice are labelled "AI voice".</span></label>
+    <div class="bar"><div id="recBar"></div></div>
+    <div class="row">
+      <button class="btn" id="recBtn" type="button">🎙️ Record</button>
+      <button class="btn ghost" id="useBtn" type="button" hidden>Use this recording</button>
+      <small id="recStatus"></small>
+    </div>
+    <audio id="preview" controls hidden></audio>
+  </section>
+
+  <section id="shareCard" class="card" hidden>
+    <h2 id="shareTitle">2. Give her the link</h2>
+    <p class="sub">Open this on her phone and use “Add to Home Screen”. It needs <b>https</b> for the microphone, so use your tunnel link.</p>
+    <div class="row">
+      <input id="link" class="grow" type="text" readonly>
+      <button class="btn ghost" id="copyBtn" type="button">Copy</button>
+    </div>
+    <label for="photo">Your photo (shown big on her screen)</label>
+    <input id="photo" type="file" accept="image/jpeg,image/png,image/webp">
+    <small id="photoStatus"></small>
+  </section>
+
+  <section id="chatCard" class="card" hidden>
+    <h2>Conversation</h2>
+    <div class="timeline" id="timeline"></div>
+    <div class="row" id="chips" style="margin:10px 0"></div>
+    <textarea id="text" maxlength="500" placeholder="Write in English, or tap the mic and speak"></textarea>
+    <div class="row" style="margin-top:8px">
+      <button class="btn ghost" id="micBtn" type="button">🎙️ Speak</button>
+      <button class="btn grow" id="sendBtn" type="button">Send to her</button>
+    </div>
+    <small id="sendStatus"></small>
+  </section>
+
+  <section id="podcastCard" class="card" hidden>
+    <h2>This week's family podcast 🎧</h2>
+    <p class="sub">A short episode recapping your week, narrated in her language.</p>
+    <button class="btn" id="podBtn" type="button">Make this week's episode</button>
+    <div id="podResult"></div>
+  </section>
+</div>
+<script src="/static/recorder.js"></script>
+<script src="/static/child.js"></script>
+</body>
+</html>

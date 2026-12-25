@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ghar Ki Boli</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<div class="wrap">
+  <h1>Ghar Ki Boli 🏡</h1>
+  <p class="sub">Talk to your grandparents in their language, in your own voice.</p>
+
+  <div id="resume" class="card" hidden>
+    <h2>Welcome back</h2>
+    <a id="resumeLink" class="btn" href="#">Open my family</a>
+  </div>
+
+  <form id="setup" class="card">
+    <h2>Set up your family</h2>
+    <label for="child">Your name</label>
+    <input id="child" type="text" maxlength="40" required placeholder="Aarav">
+    <label for="grandma">What do you call your grandmother?</label>
+    <input id="grandma" type="text" maxlength="40" required placeholder="Paati">
+    <label for="lang">She speaks</label>
+    <select id="lang"></select>
+    <div id="error" class="error" hidden></div>
+    <p><button class="btn" id="go" type="submit">Continue</button></p>
+  </form>
+</div>
+<script src="/static/recorder.js"></script>
+<script>
+  const { api, el } = Awaaz;
+  const saved = localStorage.getItem("awaaz_code");
+  if (saved) {
+    document.getElementById("resume").hidden = false;
+    document.getElementById("resumeLink").href = "/c/" + encodeURIComponent(saved);
+  }
+  api("/api/languages").then((langs) => {
+    const select = document.getElementById("lang");
+    Object.entries(langs).forEach(([code, name]) => select.append(el("option", { value: code, text: name })));
+  });
+  document.getElementById("setup").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const button = document.getElementById("go");
+    const error = document.getElementById("error");
+    button.disabled = true; error.hidden = true; button.textContent = "Setting up...";
+    try {
+      const { code } = await api("/api/families", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          child_name: document.getElementById("child").value,
+          grandma_name: document.getElementById("grandma").value,
+          grandma_lang: document.getElementById("lang").value,
+        }),
+      });
+      localStorage.setItem("awaaz_code", code);
+      location.href = "/c/" + code;
+    } catch (e) {
+      error.textContent = e.message; error.hidden = false;
+      button.disabled = false; button.textContent = "Continue";
+    }
+  });
+</script>
+</body>
+</html>
