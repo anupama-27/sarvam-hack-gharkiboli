@@ -1,0 +1,62 @@
+"""A ready-made demo family for judges, loaded from demo/ on every start (free hosts wipe their disk).
+
+The demo's voices are synthetic Bulbul voices, not a real person's, and are labelled as such.
+Regenerate the assets with `python -m scripts.make_demo`.
+"""
+import json
+import shutil
+
+from . import config, db
+
+CHILD_TOKEN = "demo-aarav"
+ELDER_TOKEN = "demo-paati"
+DEMO_JSON = config.DEMO_DIR / "demo.json"
+
+
+def _ago(days: float) -> str:
+    return f"datetime('now', '-{float(days)} days')"
+
+
+def seed() -> None:
+    if db.one("SELECT id FROM person WHERE token = ?", (CHILD_TOKEN,)):
+        return
+    data = json.loads(DEMO_JSON.read_text(encoding="utf-8")) if DEMO_JSON.exists() else {}
+    for name in data.get("files", []):
+        target = config.MEDIA_DIR / name
+        if not target.exists():
+            shutil.copy(config.DEMO_DIR / name, target)
+    child, elder = data.get("child", {}), data.get("elder", {})
+    with db.connect() as conn:
+        family_id = conn.execute("INSERT INTO family (join_code) VALUES ('DEMO00')").lastrowid
+        child_id = conn.execute(
+            "INSERT INTO person (family_id, role, token, name, lang, voice_id, photo) VALUES (?, 'child', ?, ?, ?, ?, ?)",
+            (family_id, CHILD_TOKEN, child.get("name", "Aarav"), config.CHILD_LANG, child.get("voice_id"),
+             child.get("photo"))).lastrowid
+        ui = dict(elder.get("ui", {}))
+        if elder.get("said_it"):
+            ui[f"said_it:{child_id}"] = elder["said_it"]  # so new real-voice messages in the demo reuse it
+        elder_id = conn.execute(
+            "INSERT INTO person (family_id, role, token, name, lang, ui_json, photo) VALUES (?, 'elder', ?, ?, ?, ?, ?)",
+            (family_id, ELDER_TOKEN, elder.get("name", "Paati"), elder.get("lang", "ta-IN"),
+             json.dumps(ui, ensure_ascii=False), elder.get("photo"))).lastrowid
+        phrase_ids = []
+        for p in data.get("phrases", []):
+            learned = _ago(p["learned_days_ago"]) if p.get("learned_days_ago") is not None else "NULL"
+            phrase_ids.append(conn.execute(
+                "INSERT INTO phrase (child_id, elder_id, native, roman, english, audio, best, real_audio, real_seconds,"
+                f" learned_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, {learned}, {_ago(p['days_ago'])})",
+                (child_id, elder_id, p["native"], p["roman"], p["english"], p.get("audio"), p.get("best", 0),
+                 p.get("real_audio"), p.get("real_seconds", 0))).lastrowid)
+        for t in data.get("practice", []):
+            conn.execute(f"INSERT INTO practice (phrase_id, child_id, heard, score, passed, created_at)"
+                         f" VALUES (?, ?, ?, ?, ?, {_ago(t['days_ago'])})",
+                         (phrase_ids[t["phrase"]], child_id, t.get("heard", ""), t["score"], int(t["passed"])))
+        for m in data.get("messages", []):
+            played = _ago(m["days_ago"]) if m.get("played") else "NULL"
+            conn.execute(
+                "INSERT INTO message (family_id, child_id, elder_id, direction, kind, english, native, audio,"
+                " original_audio, real_seconds, total_seconds, flags_json, note, played_at, created_at)"
+                f" VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, {played}, {_ago(m['days_ago'])})",
+                (family_id, child_id, elder_id, m["direction"], m.get("kind", "chat"), m["english"], m["native"],
+                 m.get("audio"), m.get("original_audio"), m.get("real_seconds", 0), m.get("total_seconds", 0),
+                 json.dumps(m.get("flags", {})), m.get("note")))

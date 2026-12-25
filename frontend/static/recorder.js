@@ -55,7 +55,7 @@ window.Awaaz = (() => {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     } catch (err) {
       if (err.name === "NotAllowedError") {
-        throw new Error("Microphone is blocked. Open http://localhost:8777 in Chrome or Safari (not an embedded/VS Code browser), allow the mic in the address bar, and check macOS Settings > Privacy > Microphone.");
+        throw new Error("Microphone is blocked. Open this page in Chrome or Safari (not an embedded/VS Code browser), allow the mic from the address bar, and check macOS Settings > Privacy > Microphone.");
       }
       if (err.name === "NotFoundError") throw new Error("No microphone found.");
       throw err;

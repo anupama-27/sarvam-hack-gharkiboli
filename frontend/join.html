@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Join your family · Ghar Ki Boli</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<div class="wrap">
+  <h1>Ghar Ki Boli 🏡</h1>
+  <p class="sub" id="who">You've been invited to talk with your grandparents.</p>
+  <form id="join" class="card">
+    <h2>Join your family</h2>
+    <label for="name">Your name</label>
+    <input id="name" type="text" maxlength="40" required placeholder="Meera">
+    <div id="error" class="error" hidden></div>
+    <p><button class="btn" id="go" type="submit">Join</button></p>
+  </form>
+</div>
+<script src="/static/recorder.js"></script>
+<script>
+  const { api } = Awaaz;
+  const code = location.pathname.split("/")[2];
+  api(`/api/join/${code}`).then(({ elders, children }) => {
+    document.getElementById("who").textContent =
+      `Join ${children.join(", ")} in talking with ${elders.join(" and ")}, in their language.`;
+  });
+  document.getElementById("join").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const button = document.getElementById("go");
+    const error = document.getElementById("error");
+    button.disabled = true; error.hidden = true;
+    try {
+      const { child_token } = await api(`/api/join/${code}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: document.getElementById("name").value }),
+      });
+      localStorage.setItem("gkb_token", child_token);
+      location.href = "/c/" + child_token;
+    } catch (e) {
+      error.textContent = e.message; error.hidden = false; button.disabled = false;
+    }
+  });
+</script>
+</body>
+</html>

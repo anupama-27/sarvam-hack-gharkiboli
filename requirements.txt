@@ -3,4 +3,6 @@ fastapi>=0.115
 uvicorn[standard]>=0.30
 python-multipart>=0.0.9
 python-dotenv
-truststore>=1.0
+truststore>=0.10
+httpx>=0.27
+imageio-ffmpeg>=0.5

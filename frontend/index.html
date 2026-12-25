@@ -9,7 +9,12 @@
 <body>
 <div class="wrap">
   <h1>Ghar Ki Boli 🏡</h1>
-  <p class="sub">Talk to your grandparents in their language, in your own voice.</p>
+  <p class="sub">Talk to your grandparents in their language. At first they hear it in your cloned voice, then more and more in your <b>real</b> voice as you learn their words.</p>
+
+  <a class="card demo" href="/demo">
+    <b>👀 Try the demo family →</b>
+    <span class="sub">Aarav and his Paati, three weeks in. The demo uses synthetic voices.</span>
+  </a>
 
   <div id="resume" class="card" hidden>
     <h2>Welcome back</h2>
@@ -17,21 +22,22 @@
   </div>
 
   <form id="setup" class="card">
-    <h2>Set up your family</h2>
+    <h2>Start your family</h2>
     <label for="child">Your name</label>
     <input id="child" type="text" maxlength="40" required placeholder="Aarav">
-    <label for="grandma">What do you call your grandmother?</label>
-    <input id="grandma" type="text" maxlength="40" required placeholder="Paati">
-    <label for="lang">She speaks</label>
+    <label for="elder">What do you call your grandparent?</label>
+    <input id="elder" type="text" maxlength="40" required placeholder="Paati">
+    <label for="lang">They speak</label>
     <select id="lang"></select>
     <div id="error" class="error" hidden></div>
     <p><button class="btn" id="go" type="submit">Continue</button></p>
+    <small>You can add more grandparents, and invite cousins, from your family page.</small>
   </form>
 </div>
 <script src="/static/recorder.js"></script>
 <script>
   const { api, el } = Awaaz;
-  const saved = localStorage.getItem("awaaz_code");
+  const saved = localStorage.getItem("gkb_token");
   if (saved) {
     document.getElementById("resume").hidden = false;
     document.getElementById("resumeLink").href = "/c/" + encodeURIComponent(saved);
@@ -46,17 +52,17 @@
     const error = document.getElementById("error");
     button.disabled = true; error.hidden = true; button.textContent = "Setting up...";
     try {
-      const { code } = await api("/api/families", {
+      const { child_token } = await api("/api/families", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           child_name: document.getElementById("child").value,
-          grandma_name: document.getElementById("grandma").value,
-          grandma_lang: document.getElementById("lang").value,
+          elder_name: document.getElementById("elder").value,
+          elder_lang: document.getElementById("lang").value,
         }),
       });
-      localStorage.setItem("awaaz_code", code);
-      location.href = "/c/" + code;
+      localStorage.setItem("gkb_token", child_token);
+      location.href = "/c/" + child_token;
     } catch (e) {
       error.textContent = e.message; error.hidden = false;
       button.disabled = false; button.textContent = "Continue";

@@ -1,18 +1,13 @@
-import json
-import secrets
-import uuid
-from datetime import datetime, timedelta, timezone
-
-from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
+from fastapi import BackgroundTasks, FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from sarvamai.core.api_error import ApiError
 
-from . import config, db, sarvam_svc
+from . import audio, config, core, db, demo, sarvam_svc, whatsapp
 
-config.MEDIA_DIR.mkdir(parents=True, exist_ok=True)
 db.init()
+demo.seed()
 
 app = FastAPI(title="Ghar Ki Boli")
 app.mount("/media", StaticFiles(directory=config.MEDIA_DIR), name="media")
@@ -21,11 +16,6 @@ app.mount("/static", StaticFiles(directory=config.FRONTEND_DIR / "static"), name
 MAX_AUDIO_BYTES = 10 * 1024 * 1024
 MAX_PHOTO_BYTES = 5 * 1024 * 1024
 IMAGE_EXTENSIONS = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}
-FALLBACK_STARTERS = [
-    "What did you cook today?",
-    "Tell me a story from when you were my age.",
-    "What are you looking forward to this week?",
-]
 
 
 @app.exception_handler(ApiError)
@@ -42,20 +32,9 @@ async def missing_key(_: Request, exc: sarvam_svc.MissingKey):
     return JSONResponse({"detail": str(exc)}, status_code=503)
 
 
-def media_url(name: str | None) -> str | None:
-    return f"/media/{name}" if name else None
-
-
-def save_media(data: bytes, ext: str) -> str:
-    name = f"{uuid.uuid4().hex}.{ext}"
-    (config.MEDIA_DIR / name).write_bytes(data)
-    return name
-
-
-def audio_ext(upload: UploadFile) -> str:
-    kind = (upload.content_type or "").split(";")[0]
-    return {"audio/webm": "webm", "audio/ogg": "ogg", "audio/mp4": "m4a", "audio/mpeg": "mp3",
-            "audio/wav": "wav", "audio/x-wav": "wav"}.get(kind, "bin")
+@app.exception_handler(audio.AudioError)
+async def bad_audio(_: Request, exc: audio.AudioError):
+    return JSONResponse({"detail": "Could not read that recording. Please try again."}, status_code=422)
 
 
 async def read_upload(upload: UploadFile, limit: int) -> bytes:
@@ -67,254 +46,244 @@ async def read_upload(upload: UploadFile, limit: int) -> bytes:
     return data
 
 
-def get_family(code: str) -> dict:
-    with db.connect() as conn:
-        row = conn.execute("SELECT * FROM family WHERE code = ?", (code,)).fetchone()
-    if row is None:
-        raise HTTPException(404, "Family not found")
-    return dict(row)
+async def save_photo(photo: UploadFile) -> str:
+    ext = IMAGE_EXTENSIONS.get(photo.content_type or "")
+    if ext is None:
+        raise HTTPException(422, "Photo must be a JPEG, PNG or WebP image")
+    return core.save_media(await read_upload(photo, MAX_PHOTO_BYTES), ext)
 
 
-def family_view(family: dict) -> dict:
-    return {
-        "code": family["code"],
-        "child_name": family["child_name"],
-        "grandma_name": family["grandma_name"],
-        "grandma_lang": family["grandma_lang"],
-        "grandma_lang_label": config.GRANDMA_LANGS[family["grandma_lang"]],
-        "has_voice": bool(family["voice_id"]),
-        "photo_url": media_url(family["photo"]),
-        "ui": json.loads(family["ui_json"] or "{}"),
-    }
+def check_lang(lang: str) -> None:
+    if lang not in config.ELDER_LANGS:
+        raise HTTPException(422, "Unsupported language")
 
 
-def message_view(row) -> dict:
-    return {
-        "id": row["id"],
-        "direction": row["direction"],
-        "original_text": row["original_text"],
-        "translated_text": row["translated_text"],
-        "audio_url": media_url(row["audio"]),
-        "original_audio_url": media_url(row["original_audio"]),
-        "flags": json.loads(row["flags_json"] or "{}"),
-        "played": row["played_at"] is not None,
-        "created_at": row["created_at"],
-    }
-
-
-def insert_message(code: str, direction: str, original: str, translated: str,
-                   audio: str | None, original_audio: str | None, flags: dict | None = None) -> dict:
-    with db.connect() as conn:
-        cursor = conn.execute(
-            "INSERT INTO message (family_code, direction, original_text, translated_text,"
-            " audio, original_audio, flags_json) VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (code, direction, original, translated, audio, original_audio, json.dumps(flags or {})),
-        )
-        row = conn.execute("SELECT * FROM message WHERE id = ?", (cursor.lastrowid,)).fetchone()
-    return message_view(row)
-
+# ---------- setup ----------
 
 class FamilyIn(BaseModel):
     child_name: str = Field(min_length=1, max_length=40)
-    grandma_name: str = Field(min_length=1, max_length=40)
-    grandma_lang: str
+    elder_name: str = Field(min_length=1, max_length=40)
+    elder_lang: str
+
+
+class PersonIn(BaseModel):
+    name: str = Field(min_length=1, max_length=40)
+    lang: str = config.CHILD_LANG
 
 
 @app.post("/api/families")
 def create_family(body: FamilyIn):
-    if body.grandma_lang not in config.GRANDMA_LANGS:
-        raise HTTPException(422, "Unsupported language")
-    ui: dict[str, str] = {}
-    try:
-        for key, label in config.GRANDMA_UI_EN.items():
-            ui[key] = sarvam_svc.translate(label, config.CHILD_LANG, body.grandma_lang)
-    except (ApiError, sarvam_svc.MissingKey):
-        ui = {}  # Grandma's screen falls back to icons only
-    code = secrets.token_urlsafe(6)
-    with db.connect() as conn:
-        conn.execute(
-            "INSERT INTO family (code, child_name, grandma_name, grandma_lang, ui_json)"
-            " VALUES (?, ?, ?, ?, ?)",
-            (code, body.child_name.strip(), body.grandma_name.strip(), body.grandma_lang, json.dumps(ui)),
-        )
-    return {"code": code}
+    check_lang(body.elder_lang)
+    return {"child_token": core.create_family(body.child_name, body.elder_name, body.elder_lang)["token"]}
 
 
 @app.get("/api/languages")
 def languages():
-    return config.GRANDMA_LANGS
+    return config.ELDER_LANGS
 
 
-@app.get("/api/families/{code}")
-def read_family(code: str):
-    return family_view(get_family(code))
+def family_by_code(code: str) -> dict:
+    family = db.one("SELECT * FROM family WHERE join_code = ?", (code,))
+    if family is None:
+        raise HTTPException(404, "This invite link isn't valid")
+    return family
 
 
-@app.post("/api/families/{code}/voice")
-async def set_voice(code: str, audio: UploadFile = File(...), consent: str = Form("")):
-    family = get_family(code)
+@app.get("/api/join/{code}")
+def join_info(code: str):
+    family = family_by_code(code)
+    return {"elders": [e["name"] for e in core.people(family["id"], "elder")],
+            "children": [c["name"] for c in core.people(family["id"], "child")]}
+
+
+@app.post("/api/join/{code}")
+def join(code: str, body: PersonIn):
+    family = family_by_code(code)
+    return {"child_token": core.add_person(family["id"], "child", body.name, config.CHILD_LANG)["token"]}
+
+
+# ---------- grandchild ----------
+
+def elder_view(elder: dict) -> dict:
+    return {
+        "id": elder["id"],
+        "name": elder["name"],
+        "lang": elder["lang"],
+        "lang_label": config.ELDER_LANGS[elder["lang"]],
+        "photo_url": core.media_url(elder["photo"]),
+        "web_link": f"/e/{elder['token']}",
+        "whatsapp_link": whatsapp.invite_link(elder),
+        "whatsapp_connected": bool(elder["wa_phone"]),
+    }
+
+
+def child_and_elder(token: str, elder_id: int) -> tuple[dict, dict]:
+    child = core.get_person(token, "child")
+    return child, core.member(child["family_id"], elder_id, "elder")
+
+
+@app.get("/api/c/{token}")
+def child_home(token: str):
+    child = core.get_person(token, "child")
+    family = db.one("SELECT * FROM family WHERE id = ?", (child["family_id"],))
+    return {
+        "me": {"id": child["id"], "name": child["name"], "has_voice": bool(child["voice_id"]),
+               "photo_url": core.media_url(child["photo"])},
+        "elders": [elder_view(e) for e in core.people(child["family_id"], "elder")],
+        "children": [{"id": c["id"], "name": c["name"], "has_voice": bool(c["voice_id"])}
+                     for c in core.people(child["family_id"], "child")],
+        "join_link": f"/join/{family['join_code']}",
+        "whatsapp_enabled": whatsapp.enabled(),
+    }
+
+
+@app.post("/api/c/{token}/voice")
+async def set_voice(token: str, audio_file: UploadFile = File(..., alias="audio"), consent: str = Form("")):
+    child = core.get_person(token, "child")
     if consent != "true":
         raise HTTPException(422, "Consent is required to clone a voice")
-    wav = await read_upload(audio, MAX_AUDIO_BYTES)
-    voice_id = sarvam_svc.create_voice(wav, f"ghar-ki-boli-{code}")
-    with db.connect() as conn:
-        conn.execute("UPDATE family SET voice_id = ?, consent_at = ? WHERE code = ?",
-                     (voice_id, datetime.now(timezone.utc).isoformat(), code))
-    return family_view({**family, "voice_id": voice_id})
+    wav = await read_upload(audio_file, MAX_AUDIO_BYTES)
+    core.spend()
+    voice_id = sarvam_svc.create_voice(wav, f"ghar-ki-boli-{child['id']}")
+    db.execute("UPDATE person SET voice_id = ?, consent_at = ? WHERE id = ?", (voice_id, core.now_ts(), child["id"]))
+    return {"has_voice": True}
 
 
-@app.post("/api/families/{code}/photo")
-async def set_photo(code: str, photo: UploadFile = File(...)):
-    get_family(code)
-    ext = IMAGE_EXTENSIONS.get(photo.content_type or "")
-    if ext is None:
-        raise HTTPException(422, "Photo must be a JPEG, PNG or WebP image")
-    name = save_media(await read_upload(photo, MAX_PHOTO_BYTES), ext)
-    with db.connect() as conn:
-        conn.execute("UPDATE family SET photo = ? WHERE code = ?", (name, code))
-    return {"photo_url": media_url(name)}
+@app.delete("/api/c/{token}/voice")
+def delete_voice(token: str):
+    child = core.get_person(token, "child")
+    db.execute("UPDATE person SET voice_id = NULL, consent_at = NULL WHERE id = ?", (child["id"],))
+    return {"has_voice": False}
 
 
-@app.post("/api/families/{code}/messages/to-grandma")
-async def send_to_grandma(code: str, text: str = Form(""), audio: UploadFile | None = File(None)):
-    family = get_family(code)
-    if not family["voice_id"]:
-        raise HTTPException(409, "Set up your voice first")
-    original_audio = None
-    if audio is not None:
-        data = await read_upload(audio, MAX_AUDIO_BYTES)
-        original_audio = save_media(data, audio_ext(audio))
-        text = sarvam_svc.transcribe(data, audio.filename or "message", audio.content_type or "audio/webm",
-                                     config.CHILD_LANG)
-    text = text.strip()
-    if not text:
-        raise HTTPException(422, "Nothing to send. Type a message or record one.")
-    if len(text) > config.MAX_MESSAGE_CHARS:
-        raise HTTPException(422, f"Keep messages under {config.MAX_MESSAGE_CHARS} characters")
-    lang = family["grandma_lang"]
-    translated = sarvam_svc.translate(text, config.CHILD_LANG, lang, colloquial=True)
-    speech = save_media(sarvam_svc.speak_cloned(family["voice_id"], translated, lang), "mp3")
-    return insert_message(code, "to_grandma", text, translated, speech, original_audio)
+@app.post("/api/c/{token}/photo")
+async def set_child_photo(token: str, photo: UploadFile = File(...)):
+    child = core.get_person(token, "child")
+    name = await save_photo(photo)
+    db.execute("UPDATE person SET photo = ? WHERE id = ?", (name, child["id"]))
+    return {"photo_url": core.media_url(name)}
 
 
-@app.post("/api/families/{code}/messages/to-child")
-async def send_to_child(code: str, audio: UploadFile = File(...)):
-    family = get_family(code)
-    data = await read_upload(audio, MAX_AUDIO_BYTES)
-    original_audio = save_media(data, audio_ext(audio))
-    lang = family["grandma_lang"]
-    native = sarvam_svc.transcribe(data, audio.filename or "message", audio.content_type or "audio/webm", lang)
-    if not native:
-        raise HTTPException(422, "Could not hear anything in that recording")
-    english = sarvam_svc.translate(native, lang, config.CHILD_LANG)
-    try:
-        flags = sarvam_svc.assess(english)
-    except (ApiError, sarvam_svc.MissingKey):
-        flags = {}  # the message still goes through without the wellbeing check
-    return insert_message(code, "to_child", native, english, None, original_audio, flags)
+@app.post("/api/c/{token}/elders")
+def add_elder(token: str, body: PersonIn):
+    child = core.get_person(token, "child")
+    check_lang(body.lang)
+    return elder_view(core.add_person(child["family_id"], "elder", body.name, body.lang))
 
 
-@app.get("/api/families/{code}/messages")
-def list_messages(code: str, viewer: str = "child"):
-    get_family(code)
-    query = "SELECT * FROM message WHERE family_code = ?"
-    if viewer == "grandma":
-        query += " AND direction = 'to_grandma'"
-    with db.connect() as conn:
-        rows = conn.execute(f"{query} ORDER BY id DESC LIMIT 100", (code,)).fetchall()
-    return [message_view(row) for row in reversed(rows)]
+@app.post("/api/c/{token}/elders/{elder_id}/photo")
+async def set_elder_photo(token: str, elder_id: int, photo: UploadFile = File(...)):
+    _, elder = child_and_elder(token, elder_id)
+    name = await save_photo(photo)
+    db.execute("UPDATE person SET photo = ? WHERE id = ?", (name, elder["id"]))
+    return {"photo_url": core.media_url(name)}
 
 
-@app.post("/api/families/{code}/messages/{message_id}/played")
-def mark_played(code: str, message_id: int):
-    get_family(code)
-    with db.connect() as conn:
-        conn.execute(
-            "UPDATE message SET played_at = COALESCE(played_at, ?) WHERE id = ? AND family_code = ?",
-            (datetime.now(timezone.utc).isoformat(), message_id, code),
-        )
+@app.get("/api/c/{token}/elders/{elder_id}/messages")
+def child_messages(token: str, elder_id: int):
+    child, elder = child_and_elder(token, elder_id)
+    rows = db.all_rows("SELECT * FROM message WHERE child_id = ? AND elder_id = ? ORDER BY id DESC LIMIT 100",
+                       (child["id"], elder["id"]))
+    return [core.message_view(m) for m in reversed(rows)]
+
+
+@app.post("/api/c/{token}/elders/{elder_id}/messages")
+async def send_message(token: str, elder_id: int, tasks: BackgroundTasks, text: str = Form(""),
+                       phrase_id: int | None = Form(None), audio_file: UploadFile | None = File(None, alias="audio")):
+    child, elder = child_and_elder(token, elder_id)
+    recording = await read_upload(audio_file, MAX_AUDIO_BYTES) if audio_file is not None else None
+    message = core.send_to_elder(child, elder, text=text, recording=recording, phrase_id=phrase_id)
+    tasks.add_task(whatsapp.deliver, message["id"])
+    return core.message_view(message)
+
+
+@app.get("/api/c/{token}/elders/{elder_id}/starters")
+def get_starters(token: str, elder_id: int):
+    return {"starters": core.starters(*child_and_elder(token, elder_id))}
+
+
+@app.get("/api/c/{token}/elders/{elder_id}/progress")
+def get_progress(token: str, elder_id: int):
+    return core.progress(*child_and_elder(token, elder_id))
+
+
+@app.post("/api/c/{token}/phrases/{phrase_id}/practice")
+async def practise(token: str, phrase_id: int, audio_file: UploadFile = File(..., alias="audio")):
+    child = core.get_person(token, "child")
+    return core.practise(child, phrase_id, await read_upload(audio_file, MAX_AUDIO_BYTES))
+
+
+@app.get("/api/c/{token}/elders/{elder_id}/wellbeing")
+def get_wellbeing(token: str, elder_id: int):
+    return core.wellbeing(*child_and_elder(token, elder_id))
+
+
+@app.post("/api/c/{token}/elders/{elder_id}/weekly")
+def make_weekly(token: str, elder_id: int, tasks: BackgroundTasks):
+    message = core.weekly_note(*child_and_elder(token, elder_id))
+    tasks.add_task(whatsapp.deliver, message["id"])
+    return core.message_view(message)
+
+
+# ---------- grandparent (web) ----------
+
+@app.get("/api/e/{token}")
+def elder_home(token: str):
+    elder = core.get_person(token, "elder")
+    children = []
+    for c in core.people(elder["family_id"], "child"):
+        unplayed = db.one("SELECT COUNT(*) AS n FROM message WHERE elder_id = ? AND child_id = ? AND direction = 'to_elder'"
+                          " AND played_at IS NULL", (elder["id"], c["id"]))["n"]
+        children.append({"id": c["id"], "name": c["name"], "photo_url": core.media_url(c["photo"]), "unplayed": unplayed})
+    return {"name": elder["name"], "lang": elder["lang"], "ui": core.ui(elder), "children": children}
+
+
+@app.get("/api/e/{token}/messages")
+def elder_messages(token: str, child_id: int):
+    elder = core.get_person(token, "elder")
+    rows = db.all_rows("SELECT * FROM message WHERE elder_id = ? AND child_id = ? AND direction = 'to_elder'"
+                       " ORDER BY id DESC LIMIT 50", (elder["id"], child_id))
+    return [core.message_view(m) for m in reversed(rows)]
+
+
+@app.post("/api/e/{token}/messages")
+async def elder_send(token: str, tasks: BackgroundTasks, child_id: int = Form(...),
+                     audio_file: UploadFile = File(..., alias="audio")):
+    elder = core.get_person(token, "elder")
+    child = core.member(elder["family_id"], child_id, "child")
+    message = core.receive_from_elder(elder, recording=await read_upload(audio_file, MAX_AUDIO_BYTES),
+                                      child_id=child["id"])
+    tasks.add_task(core.learn_from, message["id"])
+    return {"id": message["id"]}
+
+
+@app.post("/api/e/{token}/messages/{message_id}/played")
+def elder_played(token: str, message_id: int):
+    core.mark_played(core.get_person(token, "elder")["id"], message_id)
     return {"ok": True}
 
 
-@app.get("/api/families/{code}/starters")
-def starters(code: str):
-    family = get_family(code)
-    with db.connect() as conn:
-        rows = conn.execute(
-            "SELECT direction, translated_text, original_text FROM message WHERE family_code = ?"
-            " ORDER BY id DESC LIMIT 6", (code,)).fetchall()
-    recent = "\n".join(
-        f"{'Me' if r['direction'] == 'to_grandma' else family['grandma_name']}: "
-        f"{r['original_text'] if r['direction'] == 'to_grandma' else r['translated_text']}"
-        for r in reversed(rows)) or "(no messages yet)"
-    system = (
-        "You help a grandchild who does not speak their grandmother's language start warm, simple "
-        "conversations with her. Reply with only a JSON array of exactly 3 short English messages "
-        "(max 15 words each) the grandchild could send. No explanations."
-    )
-    user = (f"Grandmother: {family['grandma_name']}, speaks {config.GRANDMA_LANGS[family['grandma_lang']]}.\n"
-            f"Recent conversation:\n{recent}\nToday is {datetime.now().strftime('%A, %d %B')}.")
-    try:
-        items = sarvam_svc.parse_json_list(sarvam_svc.chat(system, user, max_tokens=300))[:3]
-    except (ApiError, sarvam_svc.MissingKey):
-        items = []
-    return {"starters": items or FALLBACK_STARTERS}
+# ---------- WhatsApp webhook ----------
+
+@app.get("/webhooks/whatsapp")
+def whatsapp_verify(request: Request):
+    params = request.query_params
+    if (config.WA_VERIFY_TOKEN and params.get("hub.mode") == "subscribe"
+            and params.get("hub.verify_token") == config.WA_VERIFY_TOKEN):
+        return PlainTextResponse(params.get("hub.challenge", ""))
+    raise HTTPException(403, "Verification failed")
 
 
-def iso_week() -> str:
-    year, week, _ = datetime.now().isocalendar()
-    return f"{year}-W{week:02d}"
+@app.post("/webhooks/whatsapp")
+async def whatsapp_webhook(request: Request, tasks: BackgroundTasks):
+    body = await request.body()
+    if not whatsapp.signature_ok(body, request.headers.get("x-hub-signature-256")):
+        raise HTTPException(403, "Bad signature")
+    tasks.add_task(whatsapp.handle, await request.json())
+    return {"ok": True}  # answer Meta at once; the voice pipeline runs after the response
 
 
-def trim_to_sentence(text: str, limit: int) -> str:
-    if len(text) <= limit:
-        return text
-    cut = text[:limit]
-    end = max(cut.rfind(". "), cut.rfind("! "), cut.rfind("? "), cut.rfind("."))
-    return cut[: end + 1] if end > 0 else cut
-
-
-@app.get("/api/families/{code}/podcast")
-def read_podcast(code: str):
-    get_family(code)
-    with db.connect() as conn:
-        row = conn.execute("SELECT * FROM podcast WHERE family_code = ? AND week = ?",
-                           (code, iso_week())).fetchone()
-    if row is None:
-        return {"podcast": None}
-    return {"podcast": {"week": row["week"], "script_en": row["script_en"], "audio_url": media_url(row["audio"])}}
-
-
-@app.post("/api/families/{code}/podcast")
-def make_podcast(code: str):
-    family = get_family(code)
-    existing = read_podcast(code)["podcast"]
-    if existing:
-        return {"podcast": existing}
-    since = (datetime.now(timezone.utc) - timedelta(days=7)).strftime("%Y-%m-%d %H:%M:%S")
-    with db.connect() as conn:
-        rows = conn.execute(
-            "SELECT direction, original_text, translated_text FROM message"
-            " WHERE family_code = ? AND created_at >= ? ORDER BY id LIMIT 30", (code, since)).fetchall()
-    if not rows:
-        raise HTTPException(409, "Send a few messages this week first")
-    lines = "\n".join(
-        f"{family['child_name'] if r['direction'] == 'to_grandma' else family['grandma_name']}: "
-        f"{r['original_text'] if r['direction'] == 'to_grandma' else r['translated_text']}" for r in rows)
-    system = (
-        "You write a warm, short family podcast episode (about 90 words, spoken style, no stage "
-        "directions, no emojis) that recaps a week of messages between a grandchild and grandmother. "
-        "Address the grandmother directly and end with one loving line."
-    )
-    script = trim_to_sentence(sarvam_svc.chat(system, f"This week's messages:\n{lines}", max_tokens=500), 900)
-    lang = family["grandma_lang"]
-    spoken = sarvam_svc.translate(script, config.CHILD_LANG, lang)
-    audio = save_media(sarvam_svc.narrate(spoken[:2500], lang), "mp3")
-    with db.connect() as conn:
-        conn.execute("INSERT INTO podcast (family_code, week, script_en, audio) VALUES (?, ?, ?, ?)",
-                     (code, iso_week(), script, audio))
-    return {"podcast": {"week": iso_week(), "script_en": script, "audio_url": media_url(audio)}}
-
+# ---------- pages ----------
 
 def page(name: str) -> FileResponse:
     return FileResponse(config.FRONTEND_DIR / name, headers={"Cache-Control": "no-store"})
@@ -325,31 +294,40 @@ def home():
     return page("index.html")
 
 
-@app.get("/c/{code}")
-def child_page(code: str):
-    get_family(code)
+@app.get("/demo")
+def demo_page():
+    return RedirectResponse(f"/c/{demo.CHILD_TOKEN}")
+
+
+@app.get("/join/{code}")
+def join_page(code: str):
+    family_by_code(code)
+    return page("join.html")
+
+
+@app.get("/c/{token}")
+def child_page(token: str):
+    core.get_person(token, "child")
     return page("child.html")
 
 
-@app.get("/g/{code}")
-def grandma_page(code: str):
-    family = get_family(code)
-    html = (config.FRONTEND_DIR / "grandma.html").read_text(encoding="utf-8")
-    html = html.replace("__CODE__", code).replace("__ICON__", media_url(family["photo"]) or "/static/icon-512.png")
+@app.get("/e/{token}")
+def elder_page(token: str):
+    core.get_person(token, "elder")
+    html = (config.FRONTEND_DIR / "elder.html").read_text(encoding="utf-8").replace("__TOKEN__", token)
     return HTMLResponse(html, headers={"Cache-Control": "no-store"})
 
 
-@app.get("/g/{code}/manifest.webmanifest")
-def grandma_manifest(code: str):
-    family = get_family(code)
-    icon = media_url(family["photo"]) or "/static/icon-512.png"
+@app.get("/e/{token}/manifest.webmanifest")
+def elder_manifest(token: str):
+    elder = core.get_person(token, "elder")
     return JSONResponse({
-        "name": family["child_name"],
-        "short_name": family["child_name"],
-        "start_url": f"/g/{code}",
-        "scope": f"/g/{code}",
+        "name": "Ghar Ki Boli",
+        "short_name": elder["name"],
+        "start_url": f"/e/{token}",
+        "scope": f"/e/{token}",
         "display": "standalone",
         "background_color": "#fff7ed",
         "theme_color": "#ea580c",
-        "icons": [{"src": icon, "sizes": "512x512", "purpose": "any"}],
+        "icons": [{"src": "/static/icon-512.png", "sizes": "512x512", "purpose": "any"}],
     }, media_type="application/manifest+json")

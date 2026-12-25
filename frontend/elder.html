@@ -1,0 +1,42 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>Ghar Ki Boli</title>
+  <meta name="theme-color" content="#ea580c">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <link rel="manifest" href="/e/__TOKEN__/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/static/icon-512.png">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<main class="grandma">
+  <section id="startView" class="view center">
+    <button class="big start" id="start" type="button">▶️</button>
+  </section>
+
+  <section id="homeView" class="view" hidden>
+    <div class="tiles" id="tiles"></div>
+  </section>
+
+  <section id="talkView" class="view talk" hidden>
+    <div class="toprow"><button class="homebtn" id="homeBtn" type="button" hidden>🏠</button></div>
+    <div>
+      <div id="portrait"></div>
+      <p class="who" id="who"></p>
+    </div>
+    <div>
+      <p class="note" id="note"></p>
+      <p class="say" id="say"></p>
+      <button class="replay" id="replay" type="button" hidden></button>
+      <div id="status" class="status"></div>
+    </div>
+    <button class="big" id="talk" type="button"></button>
+  </section>
+</main>
+<script src="/static/recorder.js"></script>
+<script src="/static/elder.js"></script>
+</body>
+</html>

@@ -12,12 +12,22 @@
   <p class="sub" id="subtitle"></p>
   <div id="error" class="error" hidden></div>
 
+  <nav class="tabs" id="tabs"></nav>
+  <form id="addElder" class="card" hidden>
+    <h2>Add a grandparent</h2>
+    <div class="row">
+      <input id="newName" class="grow" type="text" maxlength="40" required placeholder="Nani">
+      <select id="newLang" class="grow"></select>
+      <button class="btn" type="submit">Add</button>
+    </div>
+  </form>
+
   <section id="voiceCard" class="card" hidden>
-    <h2>1. Clone your voice</h2>
-    <p class="sub">Read this aloud for 10–15 seconds, warmly, like you're talking to her. This is how she'll hear you.</p>
-    <div class="script" id="readText">Hi, it's me. I hope you're doing well today. I had a lovely breakfast this morning, and now I'm sitting by the window with a cup of tea, thinking about you. I can't wait to tell you all about my week.</div>
+    <h2>1. Clone your voice (training wheels)</h2>
+    <p class="sub">Read this aloud for 10–15 seconds, warmly. Until you learn their words, they'll hear your messages in their language in this AI copy of your voice.</p>
+    <div class="script">Hi, it's me. I hope you're doing well today. I had a lovely breakfast this morning, and now I'm sitting by the window with a cup of tea, thinking about you. I can't wait to tell you all about my week.</div>
     <label class="row"><input id="consent" type="checkbox">
-      <span class="grow">I consent to Sarvam creating an AI copy of my voice. Messages in this voice are labelled "AI voice".</span></label>
+      <span class="grow">I consent to Sarvam creating an AI copy of my voice. Messages in this voice are labelled "AI voice", and I can delete it any time.</span></label>
     <div class="bar"><div id="recBar"></div></div>
     <div class="row">
       <button class="btn" id="recBtn" type="button">🎙️ Record</button>
@@ -27,35 +37,67 @@
     <audio id="preview" controls hidden></audio>
   </section>
 
-  <section id="shareCard" class="card" hidden>
-    <h2 id="shareTitle">2. Give her the link</h2>
-    <p class="sub">Open this on her phone and use “Add to Home Screen”. It needs <b>https</b> for the microphone, so use your tunnel link.</p>
-    <div class="row">
-      <input id="link" class="grow" type="text" readonly>
-      <button class="btn ghost" id="copyBtn" type="button">Copy</button>
-    </div>
-    <label for="photo">Your photo (shown big on her screen)</label>
-    <input id="photo" type="file" accept="image/jpeg,image/png,image/webp">
-    <small id="photoStatus"></small>
-  </section>
+  <div id="nudge" class="nudge" hidden></div>
 
   <section id="chatCard" class="card" hidden>
-    <h2>Conversation</h2>
+    <h2>💬 Conversation with <span class="elderName"></span></h2>
     <div class="timeline" id="timeline"></div>
     <div class="row" id="chips" style="margin:10px 0"></div>
+    <div id="attached" class="attached" hidden></div>
     <textarea id="text" maxlength="500" placeholder="Write in English, or tap the mic and speak"></textarea>
     <div class="row" style="margin-top:8px">
       <button class="btn ghost" id="micBtn" type="button">🎙️ Speak</button>
-      <button class="btn grow" id="sendBtn" type="button">Send to her</button>
+      <button class="btn grow" id="sendBtn" type="button">Send</button>
+    </div>
+    <div id="learnedRow" hidden>
+      <small>Add a phrase you've learned. It goes to <span class="elderName"></span> in your <b>real</b> voice:</small>
+      <div class="row" id="learnedChips"></div>
     </div>
     <small id="sendStatus"></small>
   </section>
 
-  <section id="podcastCard" class="card" hidden>
-    <h2>This week's family podcast 🎧</h2>
-    <p class="sub">A short episode recapping your week, narrated in her language.</p>
-    <button class="btn" id="podBtn" type="button">Make this week's episode</button>
-    <div id="podResult"></div>
+  <section id="learnCard" class="card" hidden>
+    <h2>📚 Learn <span class="langName"></span> from <span class="elderName"></span>'s own words</h2>
+    <div class="stats">
+      <div><b id="streak">0</b><small>day streak 🔥</small></div>
+      <div><b id="learnedCount">0</b><small>phrases learned</small></div>
+      <div><b id="realNow">0%</b><small>real voice this week</small></div>
+    </div>
+    <p class="sub" style="margin:10px 0 4px">Independence meter: how much of what you send is your <b>real</b> voice</p>
+    <div class="meter" id="meter"></div>
+    <div id="phrases"></div>
+  </section>
+
+  <section id="careCard" class="card" hidden>
+    <h2>💛 Family care</h2>
+    <p class="sub">Everything <span class="elderName"></span> said to anyone in the family, checked by Sarvam Prism for health worries or loneliness. AI can be wrong; it isn't medical advice.</p>
+    <div id="care"></div>
+  </section>
+
+  <section id="weeklyCard" class="card" hidden>
+    <h2>📮 Weekly note for <span class="elderName"></span></h2>
+    <p class="sub">A short voice note in their language, telling them which of their words you learned this week.</p>
+    <button class="btn" id="weeklyBtn" type="button">Send this week's note</button>
+    <div id="weeklyResult"></div>
+  </section>
+
+  <section id="connectCard" class="card">
+    <h2>🔗 Connect <span class="elderName"></span></h2>
+    <div id="waBox"></div>
+    <label>Or a web link for their phone (add it to the home screen)</label>
+    <div class="row">
+      <input id="webLink" class="grow" type="text" readonly>
+      <button class="btn ghost copy" data-target="webLink" type="button">Copy</button>
+    </div>
+    <label for="photo">Your photo (shown big on their screen)</label>
+    <input id="photo" type="file" accept="image/jpeg,image/png,image/webp">
+    <small id="photoStatus"></small>
+    <label>Invite cousins and siblings to this family</label>
+    <div class="row">
+      <input id="joinLink" class="grow" type="text" readonly>
+      <button class="btn ghost copy" data-target="joinLink" type="button">Copy</button>
+    </div>
+    <p><button class="btn ghost" id="forgetVoice" type="button" hidden>Delete my AI voice</button></p>
   </section>
 </div>
 <script src="/static/recorder.js"></script>
