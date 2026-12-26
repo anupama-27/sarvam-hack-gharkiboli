@@ -332,7 +332,7 @@ def test_outbound_voice_note_inside_window_template_outside(client, wa):
     phone = connect(client, elder)
     wa.clear()
     m = client.post(f"/api/c/{token}/elders/{elder['id']}/messages", data={"text": "Hi"}).json()
-    assert wa[0] == ("voice", phone) and wa[1] == ("text", phone, "[ta-IN] Hi")
+    assert wa[0] == ("voice", phone) and wa[1] == ("text", phone, "🎙️ Aarav\n\n[ta-IN] Hi")
     assert client.get(f"/api/c/{token}/elders/{elder['id']}/messages").json()[-1]["whatsapp"] == "sent"
     db.execute("UPDATE person SET wa_last_in = datetime('now', '-2 days') WHERE wa_phone = ?", (phone,))
     wa.clear()

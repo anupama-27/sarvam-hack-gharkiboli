@@ -110,7 +110,9 @@ def deliver(message_id: int) -> None:
             db.execute("UPDATE message SET wa_state = 'pending' WHERE id = ?", (m["id"],))
             return
         wa_id = send_voice(elder["wa_phone"], audio.to_ogg_opus(core.read_media(m["audio"])))
-        caption = "\n\n".join(part for part in (m["note"], m["native"]) if part)
+        sender = db.one("SELECT name FROM person WHERE id = ?", (m["child_id"],))
+        # Every note comes from the same bot number, so say whose it is.
+        caption = "\n\n".join(part for part in (f"🎙️ {sender['name']}" if sender else None, m["note"], m["native"]) if part)
         send_text(elder["wa_phone"], caption)
         db.execute("UPDATE message SET wa_id = ?, wa_state = 'sent' WHERE id = ?", (wa_id, m["id"]))
     except (WhatsAppError, audio.AudioError, httpx.HTTPError, OSError) as error:
