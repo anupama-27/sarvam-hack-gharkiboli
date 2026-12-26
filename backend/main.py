@@ -327,7 +327,7 @@ def elder_manifest(token: str):
         "start_url": f"/e/{token}",
         "scope": f"/e/{token}",
         "display": "standalone",
-        "background_color": "#fff7ed",
-        "theme_color": "#ea580c",
+        "background_color": "#f4efe6",
+        "theme_color": "#f4efe6",
         "icons": [{"src": "/static/icon-512.png", "sizes": "512x512", "purpose": "any"}],
     }, media_type="application/manifest+json")

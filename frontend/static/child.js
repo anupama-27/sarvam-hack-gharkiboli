@@ -1,5 +1,5 @@
 (() => {
-  const { api, form, el, startRecording, toWav } = Awaaz;
+  const { api, form, el, startRecording, toWav, icon, voice } = Awaaz;
   const token = location.pathname.split("/")[2];
   const base = `/api/c/${token}`;
   const $ = (id) => document.getElementById(id);
@@ -7,6 +7,7 @@
   const MAX_REFERENCE_SECONDS = 15;
   const MIN_REFERENCE_SECONDS = 8;
   const pct = (value) => `${Math.round((value || 0) * 100)}%`;
+  const day = (ts) => new Date(`${ts.replace(" ", "T")}Z`).toLocaleDateString(undefined, { day: "numeric", month: "short" });
   let home = null;
   let elder = null;
   let attached = null; // a learned phrase that goes out in the real voice
@@ -14,6 +15,7 @@
   const results = {}; // last practice result per phrase
 
   localStorage.setItem("gkb_token", token);
+  $("micBtn").append(icon("mic"));
 
   function showError(message) {
     $("error").textContent = message;
@@ -33,51 +35,57 @@
   const setAll = (cls, text) => document.querySelectorAll(`.${cls}`).forEach((node) => { node.textContent = text; });
 
   document.addEventListener("click", async (event) => {
-    const button = event.target.closest(".copy");
-    if (!button) return;
-    await navigator.clipboard.writeText($(button.dataset.target).value);
-    button.textContent = "Copied ✓";
-    setTimeout(() => { button.textContent = "Copy"; }, 1500);
+    const copy = event.target.closest(".copy");
+    if (copy) {
+      await navigator.clipboard.writeText($(copy.dataset.target).value);
+      copy.textContent = "Copied";
+      setTimeout(() => { copy.textContent = "Copy"; }, 1500);
+    }
+    const tab = event.target.closest(".tab");
+    if (tab) showTab(tab.dataset.tab);
   });
 
+  function showTab(name) {
+    document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("on", t.dataset.tab === name));
+    document.querySelectorAll(".panel").forEach((p) => { p.hidden = p.dataset.panel !== name; });
+  }
+
   // ---------- layout ----------
-  function renderTabs() {
-    $("tabs").replaceChildren(
+  function renderPeople() {
+    $("people").replaceChildren(
       ...home.elders.map((e) => el("button", {
-        class: `tab${elder && e.id === elder.id ? " on" : ""}`, type: "button",
-        text: `${e.name} · ${e.lang_label}${e.whatsapp_connected ? " · WhatsApp" : ""}`, onclick: () => selectElder(e.id),
-      })),
-      el("button", { class: "tab add", type: "button", text: "+ Grandparent", onclick: () => { $("addElder").hidden = !$("addElder").hidden; } }));
+        class: `person${elder && e.id === elder.id ? " on" : ""}`, type: "button", onclick: () => selectElder(e.id),
+      }, e.name, el("small", { text: e.lang_label }))),
+      el("button", { class: "link add-person", type: "button", text: "Add a grandparent",
+        onclick: () => { $("addElder").hidden = !$("addElder").hidden; } }));
   }
 
   function renderPage() {
     const hasVoice = home.me.has_voice;
-    $("title").textContent = `Ghar Ki Boli 🏡 · ${home.me.name}`;
-    $("subtitle").textContent = home.children.length > 1 ? `Family: ${home.children.map((c) => c.name).join(", ")}` : "";
+    $("meName").textContent = home.children.length > 1 ? `${home.me.name} · with ${home.children.length - 1} cousins` : home.me.name;
     $("voiceCard").hidden = hasVoice;
-    $("forgetVoice").hidden = !hasVoice;
-    for (const id of ["chatCard", "learnCard", "careCard", "weeklyCard"]) $(id).hidden = !hasVoice;
+    $("app").hidden = !hasVoice;
     setAll("elderName", elder.name);
     setAll("langName", elder.lang_label);
     $("webLink").value = location.origin + elder.web_link;
     $("joinLink").value = location.origin + home.join_link;
+    $("text").placeholder = `Write to ${elder.name} in English…`;
     renderWhatsApp();
   }
 
   function renderWhatsApp() {
     const box = $("waBox");
     if (!home.whatsapp_enabled) {
-      box.replaceChildren(el("p", { class: "sub", text: "WhatsApp isn't connected on this server yet, so use the web link below." }));
+      box.replaceChildren(el("p", { class: "muted", text: "WhatsApp isn't connected on this server yet." }));
     } else if (elder.whatsapp_connected) {
-      box.replaceChildren(el("p", { class: "ok", text: `✓ ${elder.name} gets your messages as WhatsApp voice notes, and replies the same way.` }));
+      box.replaceChildren(el("p", { class: "ok", text: `Connected. ${elder.name} gets voice notes on WhatsApp and replies the same way.` }));
     } else if (elder.whatsapp_link) {
       const share = `https://wa.me/?text=${encodeURIComponent(`Tap this link and press send, then my voice messages will come on WhatsApp 🙏 ${elder.whatsapp_link}`)}`;
       box.replaceChildren(
-        el("p", { class: "sub", text: `Easiest for ${elder.name}: nothing to install or open later. Send them this link; they tap it and press send once.` }),
-        el("div", { class: "row" },
+        el("p", { class: "muted", text: `Send ${elder.name} this link. They tap it and press send once; that's all.` }),
+        el("div", { class: "row", style: "margin-top:8px" },
           el("input", { id: "waLink", class: "grow", type: "text", readonly: true, value: elder.whatsapp_link }),
-          el("button", { class: "btn ghost copy", "data-target": "waLink", type: "button", text: "Copy" }),
-          el("a", { class: "btn", href: share, target: "_blank", rel: "noopener", text: "Share on WhatsApp" })));
+          el("a", { class: "btn primary", href: share, target: "_blank", rel: "noopener", text: "Share on WhatsApp" })));
     }
   }
 
@@ -87,7 +95,7 @@
     attached = null;
     signature = "";
     renderAttached();
-    renderTabs();
+    renderPeople();
     renderPage();
     $("weeklyResult").replaceChildren();
     $("timeline").replaceChildren();
@@ -109,21 +117,23 @@
     clearInterval(ticker);
     const { blob, seconds } = await session.stop();
     session = null;
-    $("recBtn").textContent = "🎙️ Record again";
+    $("recBtn").classList.remove("recording");
+    $("recBtn").textContent = "Record again";
     $("recBar").style.width = "0";
     reference = { blob, seconds };
     $("preview").src = URL.createObjectURL(blob);
     $("preview").hidden = false;
     const long = seconds >= MIN_REFERENCE_SECONDS;
     $("useBtn").hidden = !long;
-    $("recStatus").textContent = long ? `${seconds.toFixed(0)} seconds recorded` : "Too short. Please record at least 10 seconds.";
+    $("recStatus").textContent = long ? `${seconds.toFixed(0)} seconds. Listen back, then use it.` : "Too short. Please read for at least 10 seconds.";
   }
 
   $("recBtn").addEventListener("click", async () => {
     showError("");
     if (session) return stopReference();
     try { session = await startRecording(); } catch (error) { return showError(error.message); }
-    $("recBtn").textContent = "⏹️ Stop";
+    $("recBtn").textContent = "Stop";
+    $("recBtn").classList.add("recording");
     $("useBtn").hidden = true;
     const startedAt = performance.now();
     ticker = setInterval(() => {
@@ -134,7 +144,7 @@
     }, 200);
   });
 
-  $("useBtn").addEventListener("click", () => guarded($("useBtn"), "Cloning your voice...", async () => {
+  $("useBtn").addEventListener("click", () => guarded($("useBtn"), "Making your AI voice...", async () => {
     if (!$("consent").checked) throw new Error("Please tick the consent box first.");
     const wav = await toWav(reference.blob);
     await api(`${base}/voice`, { method: "POST", body: form({ audio: wav, consent: "true" }) });
@@ -167,40 +177,41 @@
     $("photoStatus").textContent = "Uploading...";
     try {
       await api(`${base}/photo`, { method: "POST", body: form({ photo: file }) });
-      $("photoStatus").textContent = "Photo saved ✓";
+      $("photoStatus").textContent = "Saved";
     } catch (error) { $("photoStatus").textContent = ""; showError(error.message); }
   });
 
   // ---------- conversation ----------
-  function player(url, label) {
-    return url ? el("div", {}, el("small", { text: label }), el("audio", { controls: true, preload: "none", src: url })) : null;
+  function mix(share) {
+    const real = Math.round(share * 100);
+    return el("span", { class: "mix", title: `${real}% your real voice, ${100 - real}% AI copy` },
+      el("span", { class: "mix-bar" }, el("span", { style: `width:${real}%` })),
+      real ? `${real}% your voice` : "AI voice");
   }
 
   function bubble(m) {
     if (m.direction === "to_elder") {
-      const tags = [];
-      if (m.kind === "weekly") tags.push(el("span", { class: "tag", text: "Weekly note · narrator voice" }));
-      else {
-        if (m.real_share > 0) tags.push(el("span", { class: "tag real", text: `🎉 ${pct(m.real_share)} your real voice` }));
-        if (m.real_share < 1) tags.push(el("span", { class: "tag", text: "AI voice" }));
-      }
-      const wa = { sent: "WhatsApp ✓", pending: "WhatsApp: waiting for them to reply", failed: "WhatsApp failed" }[m.whatsapp];
-      if (wa) tags.push(el("span", { class: "tag", text: wa }));
-      return el("div", { class: `bubble mine${m.kind === "weekly" ? " weekly" : ""}` },
-        el("div", { text: m.english }),
+      const weekly = m.kind === "weekly";
+      const heard = m.played ? el("span", { class: "ok", text: "Heard" }) : el("span", { text: "Not heard yet" });
+      const wa = { sent: "via WhatsApp", pending: "WhatsApp: waiting for a reply", failed: "WhatsApp failed" }[m.whatsapp];
+      return el("article", { class: `msg ${weekly ? "weekly" : "mine"}` },
+        el("div", { class: "who", text: weekly ? "Weekly note · narrator voice" : `You → ${elder.name}` }),
+        el("div", { class: "en", text: m.english }),
         el("div", { class: "native", lang: elder.lang, text: m.native }),
-        player(m.audio_url, `What ${elder.name} hears`),
-        el("div", { class: "meta" }, ...tags, " ",
-          m.played ? el("span", { class: "ok", text: `✓ ${elder.name} heard it` }) : "Not heard yet"));
+        el("div", { class: "foot" },
+          m.audio_url ? voice(m.audio_url, `What ${elder.name} hears`) : null,
+          el("span", { class: "row" }, weekly ? null : mix(m.real_share), wa ? el("span", { text: wa }) : null, heard)));
     }
-    const badges = [];
-    if ((m.flags.health || 0) >= ALERT_AT) badges.push(el("span", { class: "tag alert", text: `🩺 Possible health worry (${pct(m.flags.health)})` }));
-    if ((m.flags.lonely || 0) >= ALERT_AT) badges.push(el("span", { class: "tag alert", text: `🫂 May be feeling lonely (${pct(m.flags.lonely)})` }));
-    return el("div", { class: "bubble" },
-      el("div", { text: m.english }),
+    const flags = [];
+    if ((m.flags.health || 0) >= ALERT_AT) flags.push(el("span", { class: "flag", text: `Health worry ${pct(m.flags.health)}` }));
+    if ((m.flags.lonely || 0) >= ALERT_AT) flags.push(el("span", { class: "flag", text: `Sounds lonely ${pct(m.flags.lonely)}` }));
+    return el("article", { class: "msg hers" },
+      el("div", { class: "who", text: elder.name }),
+      el("div", { class: "en", text: m.english }),
       el("div", { class: "native", lang: elder.lang, text: m.native }),
-      player(m.original_audio_url, `${elder.name}'s own voice`),
-      badges.length ? el("div", { class: "meta" }, ...badges) : null);
+      el("div", { class: "foot" },
+        m.original_audio_url ? voice(m.original_audio_url, `${elder.name}'s voice`) : null,
+        flags.length ? el("span", { class: "row" }, ...flags) : null));
   }
 
   async function refreshTimeline() {
@@ -208,10 +219,16 @@
     const next = `${elder.id}|${messages.map((m) => `${m.id}:${m.played}:${m.whatsapp}`).join(",")}`;
     if (next === signature) return false;
     signature = next;
+    const nodes = [];
+    let lastDay = "";
+    for (const m of messages) {
+      const label = day(m.created_at);
+      if (label !== lastDay) nodes.push(el("div", { class: "day", text: label }));
+      lastDay = label;
+      nodes.push(bubble(m));
+    }
     const box = $("timeline");
-    box.replaceChildren(...(messages.length
-      ? messages.map(bubble)
-      : [el("div", { class: "empty", text: `No messages yet. Say hello to ${elder.name} 👋` })]));
+    box.replaceChildren(...(nodes.length ? nodes : [el("div", { class: "empty", text: `Say hello to ${elder.name}.` })]));
     box.scrollTop = box.scrollHeight;
     return true;
   }
@@ -221,10 +238,8 @@
     box.hidden = !attached;
     if (!attached) return box.replaceChildren();
     box.replaceChildren(
-      el("span", { text: "🎙️ In your real voice: " }),
-      el("b", { lang: elder.lang, text: attached.native }),
-      el("span", { text: ` (${attached.english}) ` }),
-      el("button", { class: "chip", type: "button", text: "✕", onclick: () => { attached = null; renderAttached(); } }));
+      el("span", { class: "grow" }, "In your real voice: ", el("b", { lang: elder.lang, text: attached.native }), ` (${attached.english})`),
+      el("button", { class: "link", type: "button", text: "Remove", onclick: () => { attached = null; renderAttached(); } }));
   }
 
   async function send(payload, button, label) {
@@ -234,8 +249,6 @@
       $("text").value = "";
       attached = null;
       renderAttached();
-      $("sendStatus").textContent = "Sent ✓";
-      setTimeout(() => { $("sendStatus").textContent = ""; }, 2500);
       await refreshTimeline();
       refreshProgress().catch(() => {});
       refreshStarters().catch(() => {});
@@ -244,119 +257,137 @@
 
   $("sendBtn").addEventListener("click", () => {
     const text = $("text").value.trim();
-    if (!text && !attached) return showError("Type a message, or add a phrase you've learned.");
-    send({ text }, $("sendBtn"), attached ? "Stitching your real voice..." : "Translating & speaking...");
+    if (!text && !attached) return showError("Write something, or add a phrase you've learned.");
+    send({ text }, $("sendBtn"), attached ? "Stitching…" : "Sending…");
+  });
+  $("text").addEventListener("keydown", (event) => {
+    if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); $("sendBtn").click(); }
+  });
+  $("text").addEventListener("input", () => {
+    $("text").style.height = "auto";
+    $("text").style.height = `${Math.min(160, $("text").scrollHeight)}px`;
   });
 
   let recording = null;
   $("micBtn").addEventListener("click", async () => {
     showError("");
+    const button = $("micBtn");
     if (recording) {
       const { blob, seconds } = await recording.stop();
       recording = null;
-      $("micBtn").textContent = "🎙️ Speak";
+      button.classList.remove("recording");
+      button.replaceChildren(icon("mic"));
       if (seconds < 0.7) return showError("That was too short.");
-      return send({ audio: blob }, $("micBtn"), "Sending...");
+      return send({ audio: blob }, $("sendBtn"), "Sending…");
     }
     try { recording = await startRecording(); } catch (error) { return showError(error.message); }
-    $("micBtn").textContent = "⏹️ Stop & send";
+    button.classList.add("recording");
+    button.replaceChildren(icon("stop"));
   });
 
   async function refreshStarters() {
     const { starters } = await api(`${base}/elders/${elder.id}/starters`);
-    $("chips").replaceChildren(...starters.map((s) => el("button", {
-      class: "chip", type: "button", text: s, onclick: () => { $("text").value = s; $("text").focus(); },
+    $("chips").replaceChildren(el("span", { class: "label", text: "Try:" }), ...starters.map((s) => el("button", {
+      class: "link", type: "button", text: s, onclick: () => { $("text").value = s; $("text").focus(); },
     })));
   }
 
-  // ---------- learning ----------
+  // ---------- phrasebook ----------
   function phraseCard(p) {
     const result = results[p.id];
-    const button = el("button", { class: "btn ghost", type: "button", text: "🎙️ Say it" });
+    const practise = el("button", { class: "btn quiet", type: "button" }, icon("mic"), "Practise");
     let attempt = null;
-    button.addEventListener("click", async () => {
+    practise.addEventListener("click", async () => {
       showError("");
       if (!attempt) {
         try { attempt = await startRecording(); } catch (error) { return showError(error.message); }
-        button.textContent = "⏹️ Stop & check";
+        practise.classList.add("recording");
+        practise.replaceChildren(icon("stop"), "Stop and check");
         return;
       }
       const current = attempt;
       attempt = null;
-      button.disabled = true;
-      button.textContent = "Checking...";
+      practise.disabled = true;
+      practise.classList.remove("recording");
+      practise.textContent = "Listening…";
       try {
         const { blob } = await current.stop();
         results[p.id] = await api(`${base}/phrases/${p.id}/practice`, { method: "POST", body: form({ audio: blob }) });
         await refreshProgress();
       } catch (error) {
         showError(error.message);
-        button.disabled = false;
-        button.textContent = "🎙️ Say it";
+        practise.disabled = false;
+        practise.replaceChildren(icon("mic"), "Practise");
       }
     });
-    const status = p.learned
-      ? el("span", { class: "tag real", text: `✓ Learned · best ${pct(p.best)}` })
-      : (p.best ? el("small", { text: `Best so far ${pct(p.best)}` }) : null);
     return el("div", { class: `phrase${p.learned ? " learned" : ""}` },
-      el("div", { class: "native phrase-text", lang: elder.lang, text: p.native }),
-      p.roman ? el("div", { class: "roman", text: `“${p.roman}”` }) : null,
+      p.learned ? el("span", { class: "stamp" }, "Learned", el("br"), pct(p.best)) : null,
+      el("div", { class: "script", lang: elder.lang, text: p.native }),
+      p.roman ? el("div", { class: "roman", text: p.roman }) : null,
       el("div", { class: "meaning", text: p.english }),
-      p.audio_url ? player(p.audio_url, "Hear it slowly") : null,
-      el("div", { class: "row" }, button, status,
-        p.learned ? el("button", { class: "chip real", type: "button", text: "Add to my message", onclick: () => { attached = p; renderAttached(); $("chatCard").scrollIntoView({ behavior: "smooth" }); } }) : null),
-      result ? el("div", { class: result.passed ? "ok" : "warn",
-        text: `${result.passed ? "✓" : "✗"} ${pct(result.score)} match. Sarvam heard “${result.heard}”.${result.passed ? " Now you can send it in your real voice!" : " Listen again and retry."}` }) : null);
+      el("div", { class: "actions" },
+        p.audio_url ? voice(p.audio_url, "Slowly") : null,
+        practise,
+        p.learned ? el("button", { class: "link", type: "button", text: "Use in a message",
+          onclick: () => { attached = p; renderAttached(); showTab("talk"); $("text").focus(); } }) : null),
+      result ? el("div", { class: `result ${result.passed ? "ok" : "warn"}`,
+        text: result.passed
+          ? `${pct(result.score)} match. It's yours now, and it'll go out in your real voice.`
+          : `${pct(result.score)} match. Sarvam heard “${result.heard}”. Listen again and retry.` }) : null);
   }
 
   async function refreshProgress() {
     const progress = await api(`${base}/elders/${elder.id}/progress`);
+    const last = progress.weeks.length - 1;
     $("streak").textContent = progress.streak;
     $("learnedCount").textContent = progress.learned;
-    $("realNow").textContent = pct(progress.weeks[progress.weeks.length - 1].real_share);
-    const last = progress.weeks.length - 1;
-    $("meter").replaceChildren(...progress.weeks.map((w, i) => el("div", { class: "col" },
-      el("div", { class: "track" }, el("div", { class: "fill", style: `height:${Math.max(3, w.real_share * 100)}%` })),
-      el("b", { text: w.messages ? pct(w.real_share) : "–" }),
-      el("small", { text: i === last ? "This week" : `${last - i} wk ago` }))));
+    $("realNow").textContent = pct(progress.weeks[last].real_share);
+    $("meter").replaceChildren(...progress.weeks.map((w) => el("div", { class: "col", title: w.week },
+      el("div", { class: "bar" }, el("div", { class: "fill", style: `height:${w.real_share * 100}%` })))));
+    $("meterLabels").replaceChildren(...progress.weeks.map((w, i) => el("span", {},
+      el("b", { text: w.messages ? pct(w.real_share) : "–" }), i === last ? "now" : `${last - i}w ago`)));
     const learned = progress.phrases.filter((p) => p.learned);
+    const fresh = progress.phrases.length - learned.length;
+    $("newCount").textContent = fresh ? String(fresh) : "";
     $("learnedRow").hidden = !learned.length;
     $("learnedChips").replaceChildren(...learned.map((p) => el("button", {
-      class: "chip real", type: "button", lang: elder.lang, title: p.english, text: `🎙️ ${p.native}`,
+      class: "token", type: "button", lang: elder.lang, title: p.english, text: p.native,
       onclick: () => { attached = p; renderAttached(); },
     })));
     $("phrases").replaceChildren(...(progress.phrases.length
       ? progress.phrases.map(phraseCard)
-      : [el("p", { class: "empty", text: `When ${elder.name} sends a voice note, one phrase from it appears here for you to learn.` })]));
+      : [el("p", { class: "empty", text: `When ${elder.name} replies, a phrase from their words appears here.` })]));
   }
 
   // ---------- family care ----------
+  function level(value) {
+    if (value == null) return el("td", { class: "muted", text: "–" });
+    return el("td", { class: value >= ALERT_AT ? "hot" : "" },
+      el("span", { class: "level" }, el("span", { style: `width:${value * 100}%` })), pct(value));
+  }
+
   async function refreshCare() {
     const w = await api(`${base}/elders/${elder.id}/wellbeing`);
     $("nudge").hidden = !w.nudge;
-    $("nudge").textContent = w.nudge ? `👋 ${w.nudge}` : "";
+    $("nudge").textContent = w.nudge || "";
+    $("alertCount").textContent = w.alerts.length ? String(w.alerts.length) : "";
     const last = w.weeks.length - 1;
-    const header = el("div", { class: "care-row head" }, el("span", { class: "lbl" }),
-      ...w.weeks.map((x, i) => el("span", { class: "cell", text: i === last ? "This week" : `${last - i} wk ago` })));
-    const counts = el("div", { class: "care-row" }, el("span", { class: "lbl", text: "💬 Messages from them" }),
-      ...w.weeks.map((x) => el("span", { class: "cell", text: String(x.messages) })));
-    const rows = [["health", "🩺 Health worries"], ["lonely", "🫂 Loneliness"]].map(([key, label]) =>
-      el("div", { class: "care-row" }, el("span", { class: "lbl", text: label }),
-        ...w.weeks.map((x) => el("span", { class: `cell${(x[key] || 0) >= ALERT_AT ? " hot" : ""}`, text: x[key] == null ? "–" : pct(x[key]) }))));
-    const alerts = w.alerts.length
-      ? el("div", {}, el("small", { text: "Recent messages worth a call:" }),
-        ...w.alerts.map((a) => el("div", { class: "alert-line", text: `⚠️ “${a.english}”` })))
-      : el("small", { class: "ok", text: "No worrying messages in the last 4 weeks." });
-    $("care").replaceChildren(el("div", { class: "care" }, header, counts, ...rows), alerts);
+    const table = el("table", { class: "care-table" },
+      el("tr", {}, el("th", {}), ...w.weeks.map((x, i) => el("th", { text: i === last ? "This week" : `${last - i} weeks ago` }))),
+      el("tr", {}, el("td", { text: "Messages" }), ...w.weeks.map((x) => el("td", { text: String(x.messages) }))),
+      el("tr", {}, el("td", { text: "Health worry" }), ...w.weeks.map((x) => level(x.health))),
+      el("tr", {}, el("td", { text: "Loneliness" }), ...w.weeks.map((x) => level(x.lonely))));
+    const quotes = w.alerts.length
+      ? el("div", { class: "quotes" }, el("span", { class: "eyebrow", text: "Worth a call" }),
+        ...w.alerts.map((a) => el("blockquote", { class: "quote" }, a.english, el("small", { text: day(a.created_at) }))))
+      : el("p", { class: "ok", style: "margin-top:18px", text: "Nothing worrying in the last four weeks." });
+    $("care").replaceChildren(table, quotes);
   }
 
   // ---------- weekly note ----------
-  $("weeklyBtn").addEventListener("click", () => guarded($("weeklyBtn"), "Writing and recording...", async () => {
+  $("weeklyBtn").addEventListener("click", () => guarded($("weeklyBtn"), "Writing and recording…", async () => {
     const m = await api(`${base}/elders/${elder.id}/weekly`, { method: "POST" });
-    $("weeklyResult").replaceChildren(
-      el("div", { class: "script", text: m.english }),
-      el("div", { class: "native", lang: elder.lang, text: m.native }),
-      el("audio", { controls: true, src: m.audio_url }));
+    $("weeklyResult").replaceChildren(bubble(m));
     await refreshTimeline();
   }));
 

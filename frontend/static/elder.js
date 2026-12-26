@@ -5,7 +5,7 @@
   const $ = (id) => document.getElementById(id);
   const SILENT_WAV = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=";
   const MIN_SECONDS = 0.8;
-  const EMOJI = { start: "▶️", hold: "🎙️", listening: "🔴", sending: "⏳", replay: "🔁", home: "🏠" };
+  const EMOJI = { start: "▶", hold: "🎙️", listening: "●", sending: "…", replay: "↻", home: "←" };
 
   const player = new Audio();
   let me = null;

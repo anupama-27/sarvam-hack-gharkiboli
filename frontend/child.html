@@ -4,103 +4,135 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Ghar Ki Boli</title>
-  <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="/static/style.css?v=3">
 </head>
 <body>
-<div class="wrap">
-  <h1 id="title">Ghar Ki Boli 🏡</h1>
-  <p class="sub" id="subtitle"></p>
+<header class="topbar">
+  <a class="wordmark" href="/">Ghar Ki Boli</a>
+  <span class="me" id="meName"></span>
+</header>
+
+<div class="shell">
+  <nav class="people" id="people" aria-label="Grandparents"></nav>
+  <form id="addElder" class="add-elder" hidden>
+    <input id="newName" class="grow" type="text" maxlength="40" required placeholder="Nani">
+    <select id="newLang" style="width:auto"></select>
+    <button class="btn" type="submit">Add</button>
+  </form>
   <div id="error" class="error" hidden></div>
 
-  <nav class="tabs" id="tabs"></nav>
-  <form id="addElder" class="card" hidden>
-    <h2>Add a grandparent</h2>
+  <!-- First visit: clone the voice before anything else -->
+  <section id="voiceCard" class="onboard" hidden>
+    <span class="eyebrow">Before your first message</span>
+    <h2 style="margin-top:6px">Record your voice, so <span class="elderName"></span> hears you, not a stranger.</h2>
+    <p class="panel-intro">Read this aloud for 10–15 seconds, warmly. Until you learn <span class="langName"></span>,
+      your messages reach <span class="elderName"></span> in an AI copy of this voice. That copy is the training wheels.</p>
+    <p class="read">Hi, it's me. I hope you're doing well today. I had a lovely breakfast this morning, and now I'm
+      sitting by the window with a cup of tea, thinking about you. I can't wait to tell you all about my week.</p>
+    <label class="consent"><input id="consent" type="checkbox">
+      <span>I agree to Sarvam creating an AI copy of my voice. Messages in it are labelled as AI voice, and I can delete it any time.</span></label>
     <div class="row">
-      <input id="newName" class="grow" type="text" maxlength="40" required placeholder="Nani">
-      <select id="newLang" class="grow"></select>
-      <button class="btn" type="submit">Add</button>
-    </div>
-  </form>
-
-  <section id="voiceCard" class="card" hidden>
-    <h2>1. Clone your voice (training wheels)</h2>
-    <p class="sub">Read this aloud for 10–15 seconds, warmly. Until you learn their words, they'll hear your messages in their language in this AI copy of your voice.</p>
-    <div class="script">Hi, it's me. I hope you're doing well today. I had a lovely breakfast this morning, and now I'm sitting by the window with a cup of tea, thinking about you. I can't wait to tell you all about my week.</div>
-    <label class="row"><input id="consent" type="checkbox">
-      <span class="grow">I consent to Sarvam creating an AI copy of my voice. Messages in this voice are labelled "AI voice", and I can delete it any time.</span></label>
-    <div class="bar"><div id="recBar"></div></div>
-    <div class="row">
-      <button class="btn" id="recBtn" type="button">🎙️ Record</button>
-      <button class="btn ghost" id="useBtn" type="button" hidden>Use this recording</button>
+      <button class="btn primary" id="recBtn" type="button">Start recording</button>
+      <button class="btn" id="useBtn" type="button" hidden>Use this recording</button>
       <small id="recStatus"></small>
     </div>
-    <audio id="preview" controls hidden></audio>
+    <div class="progress"><div id="recBar"></div></div>
+    <audio id="preview" controls hidden style="width:100%"></audio>
   </section>
 
-  <div id="nudge" class="nudge" hidden></div>
+  <div class="layout" id="app" hidden>
+    <main>
+      <nav class="tabs" role="tablist">
+        <button class="tab on" type="button" data-tab="talk">Conversation</button>
+        <button class="tab" type="button" data-tab="learn">Phrasebook <span class="count" id="newCount"></span></button>
+        <button class="tab" type="button" data-tab="care">Family care <span class="count alert" id="alertCount"></span></button>
+        <button class="tab" type="button" data-tab="settings">Settings</button>
+      </nav>
 
-  <section id="chatCard" class="card" hidden>
-    <h2>💬 Conversation with <span class="elderName"></span></h2>
-    <div class="timeline" id="timeline"></div>
-    <div class="row" id="chips" style="margin:10px 0"></div>
-    <div id="attached" class="attached" hidden></div>
-    <textarea id="text" maxlength="500" placeholder="Write in English, or tap the mic and speak"></textarea>
-    <div class="row" style="margin-top:8px">
-      <button class="btn ghost" id="micBtn" type="button">🎙️ Speak</button>
-      <button class="btn grow" id="sendBtn" type="button">Send</button>
-    </div>
-    <div id="learnedRow" hidden>
-      <small>Add a phrase you've learned. It goes to <span class="elderName"></span> in your <b>real</b> voice:</small>
-      <div class="row" id="learnedChips"></div>
-    </div>
-    <small id="sendStatus"></small>
-  </section>
+      <section class="panel" data-panel="talk">
+        <div id="nudge" class="nudge" hidden></div>
+        <div class="timeline" id="timeline"></div>
+        <div class="composer">
+          <div id="attached" class="attached" hidden></div>
+          <div class="suggest" id="chips"></div>
+          <div class="compose-row">
+            <textarea id="text" rows="1" maxlength="500" placeholder="Write in English…"></textarea>
+            <button class="icon-btn" id="micBtn" type="button" aria-label="Record a message"></button>
+            <button class="btn primary" id="sendBtn" type="button">Send</button>
+          </div>
+          <div id="learnedRow" class="say-yourself" hidden>
+            <span class="label">Say it in your own voice:</span>
+            <span class="row" id="learnedChips"></span>
+          </div>
+          <small id="sendStatus"></small>
+        </div>
+      </section>
 
-  <section id="learnCard" class="card" hidden>
-    <h2>📚 Learn <span class="langName"></span> from <span class="elderName"></span>'s own words</h2>
-    <div class="stats">
-      <div><b id="streak">0</b><small>day streak 🔥</small></div>
-      <div><b id="learnedCount">0</b><small>phrases learned</small></div>
-      <div><b id="realNow">0%</b><small>real voice this week</small></div>
-    </div>
-    <p class="sub" style="margin:10px 0 4px">Independence meter: how much of what you send is your <b>real</b> voice</p>
-    <div class="meter" id="meter"></div>
-    <div id="phrases"></div>
-  </section>
+      <section class="panel" data-panel="learn" hidden>
+        <h2><span class="elderName"></span>'s words, for you to learn</h2>
+        <p class="panel-intro">Each time <span class="elderName"></span> replies, Sarvam picks one phrase from their own words.
+          Listen, say it, and once Sarvam hears it right it's yours. It goes out in your real voice from then on.</p>
+        <div id="phrases" class="phrase-grid"></div>
+        <div class="weekly-box">
+          <div><h3>This week's note</h3>
+            <p class="muted">A short voice note in <span class="langName"></span> telling <span class="elderName"></span> what you learned.</p></div>
+          <button class="btn" id="weeklyBtn" type="button">Send this week's note</button>
+        </div>
+        <div id="weeklyResult" class="weekly-result"></div>
+      </section>
 
-  <section id="careCard" class="card" hidden>
-    <h2>💛 Family care</h2>
-    <p class="sub">Everything <span class="elderName"></span> said to anyone in the family, checked by Sarvam Prism for health worries or loneliness. AI can be wrong; it isn't medical advice.</p>
-    <div id="care"></div>
-  </section>
+      <section class="panel" data-panel="care" hidden>
+        <h2>How <span class="elderName"></span> is doing</h2>
+        <p class="panel-intro">Sarvam Prism reads everything <span class="elderName"></span> says to anyone in the family
+          and estimates whether it mentions a health worry or sounds lonely. A hint to call, not a diagnosis.</p>
+        <div id="care"></div>
+      </section>
 
-  <section id="weeklyCard" class="card" hidden>
-    <h2>📮 Weekly note for <span class="elderName"></span></h2>
-    <p class="sub">A short voice note in their language, telling them which of their words you learned this week.</p>
-    <button class="btn" id="weeklyBtn" type="button">Send this week's note</button>
-    <div id="weeklyResult"></div>
-  </section>
+      <section class="panel settings" data-panel="settings" hidden>
+        <section>
+          <div><h3>Reach <span class="elderName"></span></h3><p class="hint">WhatsApp is easiest: nothing to install.</p></div>
+          <div>
+            <div id="waBox"></div>
+            <label class="field">Or a web link for their phone</label>
+            <div class="row"><input id="webLink" class="grow" type="text" readonly>
+              <button class="btn quiet copy" data-target="webLink" type="button">Copy</button></div>
+          </div>
+        </section>
+        <section>
+          <div><h3>Your photo</h3><p class="hint">Shown large on their screen.</p></div>
+          <div><input id="photo" type="file" accept="image/jpeg,image/png,image/webp"> <small id="photoStatus"></small></div>
+        </section>
+        <section>
+          <div><h3>Family</h3><p class="hint">Cousins and siblings join with this link.</p></div>
+          <div class="row"><input id="joinLink" class="grow" type="text" readonly>
+            <button class="btn quiet copy" data-target="joinLink" type="button">Copy</button></div>
+        </section>
+        <section>
+          <div><h3>Your AI voice</h3><p class="hint">Delete it any time; you can record again.</p></div>
+          <div><button class="btn quiet" id="forgetVoice" type="button">Delete my AI voice</button></div>
+        </section>
+      </section>
+    </main>
 
-  <section id="connectCard" class="card">
-    <h2>🔗 Connect <span class="elderName"></span></h2>
-    <div id="waBox"></div>
-    <label>Or a web link for their phone (add it to the home screen)</label>
-    <div class="row">
-      <input id="webLink" class="grow" type="text" readonly>
-      <button class="btn ghost copy" data-target="webLink" type="button">Copy</button>
-    </div>
-    <label for="photo">Your photo (shown big on their screen)</label>
-    <input id="photo" type="file" accept="image/jpeg,image/png,image/webp">
-    <small id="photoStatus"></small>
-    <label>Invite cousins and siblings to this family</label>
-    <div class="row">
-      <input id="joinLink" class="grow" type="text" readonly>
-      <button class="btn ghost copy" data-target="joinLink" type="button">Copy</button>
-    </div>
-    <p><button class="btn ghost" id="forgetVoice" type="button" hidden>Delete my AI voice</button></p>
-  </section>
+    <aside class="rail">
+      <div>
+        <span class="eyebrow">This week</span>
+        <p class="big-num" id="realNow">0%</p>
+        <p class="rail-sub">of what <span class="elderName"></span> heard from you was your real voice.</p>
+      </div>
+      <div>
+        <div class="meter" id="meter"></div>
+        <div class="meter-labels" id="meterLabels"></div>
+        <div class="legend"><span><i style="background:var(--marigold)"></i>Your voice</span><span><i style="background:var(--line-2)"></i>AI copy</span></div>
+      </div>
+      <dl class="rail-stats">
+        <div><dt>Day streak</dt><dd id="streak">0</dd></div>
+        <div><dt>Phrases learned</dt><dd id="learnedCount">0</dd></div>
+      </dl>
+    </aside>
+  </div>
 </div>
-<script src="/static/recorder.js"></script>
-<script src="/static/child.js"></script>
+<script src="/static/recorder.js?v=3"></script>
+<script src="/static/child.js?v=3"></script>
 </body>
 </html>

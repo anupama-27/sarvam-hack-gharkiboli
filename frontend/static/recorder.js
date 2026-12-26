@@ -106,5 +106,43 @@ window.Awaaz = (() => {
     return new Blob([buffer], { type: "audio/wav" });
   }
 
-  return { api, form, el, startRecording, toWav };
+  // Static, trusted SVG markup for a few line icons.
+  const ICONS = {
+    mic: '<svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>',
+    stop: '<svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>',
+    send: '<svg viewBox="0 0 24 24"><path d="M4 12 20 4l-5 16-3-7-8-1z"/></svg>',
+  };
+  function icon(name) {
+    const span = document.createElement("span");
+    span.className = "icon";
+    span.innerHTML = ICONS[name];
+    return span;
+  }
+
+  // One shared <audio> so only one clip plays at a time; each player is a compact button.
+  const shared = new Audio();
+  let active = null;
+  function voice(url, label) {
+    const fill = el("span", { class: "vp-fill" });
+    const button = el("button", { class: "vp", type: "button", "aria-label": `Play: ${label}` },
+      el("span", { class: "vp-btn" }), el("span", { class: "vp-track" }, fill), el("span", { text: label }));
+    button.addEventListener("click", () => {
+      if (active && active.button === button && !shared.paused) return shared.pause();
+      if (!active || active.button !== button) {
+        if (active) active.button.classList.remove("playing");
+        active = { button, fill };
+        shared.src = url;
+      }
+      shared.play().catch(() => {});
+    });
+    return button;
+  }
+  shared.addEventListener("play", () => active && active.button.classList.add("playing"));
+  shared.addEventListener("pause", () => active && active.button.classList.remove("playing"));
+  shared.addEventListener("timeupdate", () => {
+    if (active && shared.duration) active.fill.style.width = `${(shared.currentTime / shared.duration) * 100}%`;
+  });
+  shared.addEventListener("ended", () => active && (active.fill.style.width = "0"));
+
+  return { api, form, el, startRecording, toWav, icon, voice };
 })();
