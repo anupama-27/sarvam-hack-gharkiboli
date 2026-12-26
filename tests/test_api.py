@@ -224,6 +224,8 @@ def test_weekly_note_needs_practice_and_is_made_once_a_week(client, calls, monke
 def test_starters_fall_back_when_the_model_reply_is_not_json(client, monkeypatch):
     token, elder = with_voice(client)
     assert client.get(f"/api/c/{token}/elders/{elder['id']}/starters").json()["starters"][0] == "Hi Paati!"
+    monkeypatch.setattr(sarvam_svc, "chat", lambda *a, **k: '["One"]\n["Two"]\n["Three"]')  # seen from 105B
+    assert client.get(f"/api/c/{token}/elders/{elder['id']}/starters").json()["starters"] == ["One", "Two", "Three"]
     monkeypatch.setattr(sarvam_svc, "chat", lambda *a, **k: "not json")
     assert len(client.get(f"/api/c/{token}/elders/{elder['id']}/starters").json()["starters"]) == 3
 

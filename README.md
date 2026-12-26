@@ -12,11 +12,11 @@ Ghar Ki Boli ("the language of home") bridges that gap, then slowly makes itself
 
 Built for the Sarvam AI Year-End Hackathon, track **Call Family More**.
 
-**Live demo:** _link coming soon_ · no login needed
+**Live demo:** https://ghar-ki-boli.onrender.com · [open the demo family](https://ghar-ki-boli.onrender.com/demo) · no login needed
 
 ## Try it in 60 seconds
 
-Open `/demo`: Aarav and his Paati, three weeks in (synthetic voices, reset daily).
+Open [`/demo`](https://ghar-ki-boli.onrender.com/demo): Aarav and his Paati, three weeks in (synthetic voices, reset daily).
 
 1. Play **What Paati hears** on Aarav's latest message. It starts in his **real voice**, then the AI copy takes over.
 2. Open **Phrasebook**. Every phrase came from Paati's own messages. Play **Aarav's try**, or press **Practise** and say it yourself.

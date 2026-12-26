@@ -183,13 +183,20 @@ def romanise(text: str, language: str) -> str:
 
 
 def parse_json_list(raw: str) -> list[str]:
+    """A JSON array of strings; also accepts several arrays or a numbered/bulleted list, as 105B sometimes replies."""
+    items: list = []
     match = re.search(r"\[.*\]", raw, re.DOTALL)
-    if not match:
-        return []
     try:
-        items = json.loads(match.group(0))
+        items = json.loads(match.group(0)) if match else []
     except json.JSONDecodeError:
-        return []
+        for part in re.findall(r"\[[^\[\]]*\]", raw):
+            try:
+                items += json.loads(part)
+            except json.JSONDecodeError:
+                continue
+    if not items:
+        items = [re.sub(r"^\s*(?:\d+[.)]|[-*•])\s*", "", line).strip().strip('"')
+                 for line in raw.splitlines() if re.match(r"^\s*(?:\d+[.)]|[-*•])\s+", line)]
     return [str(item).strip() for item in items if str(item).strip()]
 
 
