@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: ghar-ki-boli
+    runtime: docker
+    plan: free
+    region: singapore
+    healthCheckPath: /
+    envVars:
+      - key: SARVAM_API_KEY
+        sync: false
+      - key: JUDGE_CODE
+        generateValue: true
+      - key: DAILY_LIMIT
+        value: "150"
+      - key: JUDGE_LIMIT
+        value: "600"

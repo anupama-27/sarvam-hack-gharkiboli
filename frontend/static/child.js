@@ -16,6 +16,8 @@
 
   localStorage.setItem("gkb_token", token);
   $("micBtn").append(icon("mic"));
+  if (token === "demo-aarav" && localStorage.getItem("gkb_tour") !== "hidden") $("tour").hidden = false;
+  $("tourClose").addEventListener("click", () => { $("tour").hidden = true; localStorage.setItem("gkb_tour", "hidden"); });
 
   function showError(message) {
     $("error").textContent = message;
@@ -327,6 +329,7 @@
       el("div", { class: "meaning", text: p.english }),
       el("div", { class: "actions" },
         p.audio_url ? voice(p.audio_url, "Slowly") : null,
+        p.real_audio_url ? voice(p.real_audio_url, `${home.me.name}'s try`) : null,
         practise,
         p.learned ? el("button", { class: "link", type: "button", text: "Use in a message",
           onclick: () => { attached = p; renderAttached(); showTab("talk"); $("text").focus(); } }) : null),

@@ -17,6 +17,21 @@ def _ago(days: float) -> str:
     return f"datetime('now', '-{float(days)} days')"
 
 
+def reset_if_stale(hours: int = 24) -> None:
+    """Judges may send messages into the shared demo family; put it back as it was once a day."""
+    family = db.one("SELECT f.id, f.created_at FROM family f JOIN person p ON p.family_id = f.id WHERE p.token = ?",
+                    (CHILD_TOKEN,))
+    if family and family["created_at"] < db.one(f"SELECT datetime('now', '-{int(hours)} hours') AS t")["t"]:
+        with db.connect() as conn:
+            people = "SELECT id FROM person WHERE family_id = ?"
+            conn.execute(f"DELETE FROM practice WHERE child_id IN ({people})", (family["id"],))
+            conn.execute(f"DELETE FROM phrase WHERE child_id IN ({people})", (family["id"],))
+            conn.execute("DELETE FROM message WHERE family_id = ?", (family["id"],))
+            conn.execute("DELETE FROM person WHERE family_id = ?", (family["id"],))
+            conn.execute("DELETE FROM family WHERE id = ?", (family["id"],))
+    seed()
+
+
 def seed() -> None:
     if db.one("SELECT id FROM person WHERE token = ?", (CHILD_TOKEN,)):
         return

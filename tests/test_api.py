@@ -249,6 +249,29 @@ def test_daily_limit(client, monkeypatch):
     assert client.post(f"/api/c/{token}/elders/{elder['id']}/messages", data={"text": "hi"}).status_code == 429
 
 
+def test_judge_link_lifts_the_daily_limit(client, monkeypatch):
+    token, elder = with_voice(client)
+    monkeypatch.setattr(config, "DAILY_LIMIT", 0)
+    monkeypatch.setattr(config, "JUDGE_CODE", "judge-secret-123")
+    client.get("/?judge=wrong")
+    assert client.post(f"/api/c/{token}/elders/{elder['id']}/messages", data={"text": "hi"}).status_code == 429
+    client.get("/?judge=judge-secret-123")  # sets the cookie
+    assert client.post(f"/api/c/{token}/elders/{elder['id']}/messages", data={"text": "hi"}).status_code == 200
+
+
+def test_demo_family_resets_daily_and_its_voice_cannot_be_deleted(client):
+    assert client.delete("/api/c/demo-aarav/voice").status_code == 403
+    elder_id = client.get("/api/c/demo-aarav").json()["elders"][0]["id"]
+    before = len(client.get(f"/api/c/demo-aarav/elders/{elder_id}/messages").json())
+    client.post(f"/api/c/demo-aarav/elders/{elder_id}/messages", data={"text": "a judge was here"})
+    client.get("/demo", follow_redirects=False)  # not stale yet: kept
+    assert len(client.get(f"/api/c/demo-aarav/elders/{elder_id}/messages").json()) == before + 1
+    db.execute("UPDATE family SET created_at = datetime('now', '-2 days') WHERE join_code = 'DEMO00'")
+    client.get("/demo", follow_redirects=False)
+    elder_id = client.get("/api/c/demo-aarav").json()["elders"][0]["id"]
+    assert len(client.get(f"/api/c/demo-aarav/elders/{elder_id}/messages").json()) == before
+
+
 # ---------- WhatsApp ----------
 
 @pytest.fixture()

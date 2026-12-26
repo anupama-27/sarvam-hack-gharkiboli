@@ -27,6 +27,9 @@ IST = timezone(timedelta(hours=5, minutes=30))
 
 # Every Sarvam-backed action counts towards this, so a public demo link can't drain the credits.
 DAILY_LIMIT = int(os.getenv("DAILY_LIMIT", "200"))
+# Opening any page with ?judge=<JUDGE_CODE> lifts the daily limit on that browser (empty = off).
+JUDGE_CODE = os.getenv("JUDGE_CODE", "")
+JUDGE_LIMIT = int(os.getenv("JUDGE_LIMIT", "1000"))
 
 # Languages a grandparent can speak: voice cloning supports all of these, and Mayura translates them.
 ELDER_LANGS = {

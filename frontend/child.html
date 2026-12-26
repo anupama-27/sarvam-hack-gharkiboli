@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Ghar Ki Boli</title>
-  <link rel="stylesheet" href="/static/style.css?v=3">
+  <link rel="stylesheet" href="/static/style.css?v=4">
 </head>
 <body>
 <header class="topbar">
@@ -20,6 +20,21 @@
     <button class="btn" type="submit">Add</button>
   </form>
   <div id="error" class="error" hidden></div>
+
+  <aside id="tour" class="tour" hidden>
+    <div class="row" style="justify-content:space-between;align-items:baseline">
+      <span class="eyebrow">Demo family · try it in 60 seconds</span>
+      <button class="link" id="tourClose" type="button">Hide</button>
+    </div>
+    <ol>
+      <li>Play <b>What Paati hears</b> on the latest message from Aarav. The first words are his <b>real voice</b>, the rest is the AI copy. The bar shows the split.</li>
+      <li>Open <b>Phrasebook</b>. Every phrase came from Paati's own messages. Play <b>Aarav's try</b>, or press <b>Practise</b> and say one yourself.</li>
+      <li>Back in Conversation, tap a phrase under <b>Say it in your own voice</b>, type a line and send it.</li>
+      <li>Open <a id="tourElder" href="/e/demo-paati" target="_blank" rel="noopener">Paati's screen</a> and tap start: she hears it, with "Aarav said this in your language, in his own voice".</li>
+      <li>See <b>Family care</b>: Prism caught "the house is so quiet without you".</li>
+    </ol>
+    <small>Synthetic voices. This demo resets every day.</small>
+  </aside>
 
   <!-- First visit: clone the voice before anything else -->
   <section id="voiceCard" class="onboard" hidden>
@@ -132,7 +147,7 @@
     </aside>
   </div>
 </div>
-<script src="/static/recorder.js?v=3"></script>
-<script src="/static/child.js?v=3"></script>
+<script src="/static/recorder.js?v=4"></script>
+<script src="/static/child.js?v=4"></script>
 </body>
 </html>

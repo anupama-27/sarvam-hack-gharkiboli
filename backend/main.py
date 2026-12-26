@@ -1,3 +1,5 @@
+import secrets
+
 from fastapi import BackgroundTasks, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
@@ -7,11 +9,27 @@ from sarvamai.core.api_error import ApiError
 from . import audio, config, core, db, demo, sarvam_svc, whatsapp
 
 db.init()
-demo.seed()
+demo.reset_if_stale()
 
 app = FastAPI(title="Ghar Ki Boli")
 app.mount("/media", StaticFiles(directory=config.MEDIA_DIR), name="media")
 app.mount("/static", StaticFiles(directory=config.FRONTEND_DIR / "static"), name="static")
+JUDGE_COOKIE = "gkb_judge"
+
+
+def is_judge_code(value: str | None) -> bool:
+    return bool(config.JUDGE_CODE) and value is not None and secrets.compare_digest(value, config.JUDGE_CODE)
+
+
+@app.middleware("http")
+async def judge_access(request: Request, call_next):
+    """A judge link (?judge=CODE) sets a cookie; requests carrying it use the judges' larger daily limit."""
+    from_link = is_judge_code(request.query_params.get("judge"))
+    core.IS_JUDGE.set(from_link or is_judge_code(request.cookies.get(JUDGE_COOKIE)))
+    response = await call_next(request)
+    if from_link:
+        response.set_cookie(JUDGE_COOKIE, config.JUDGE_CODE, max_age=30 * 86400, httponly=True, samesite="lax")
+    return response
 
 MAX_AUDIO_BYTES = 10 * 1024 * 1024
 MAX_PHOTO_BYTES = 5 * 1024 * 1024
@@ -152,6 +170,8 @@ async def set_voice(token: str, audio_file: UploadFile = File(..., alias="audio"
 @app.delete("/api/c/{token}/voice")
 def delete_voice(token: str):
     child = core.get_person(token, "child")
+    if token == demo.CHILD_TOKEN:
+        raise HTTPException(403, "The demo family's voice is shared by everyone trying the demo, so it can't be deleted")
     db.execute("UPDATE person SET voice_id = NULL, consent_at = NULL WHERE id = ?", (child["id"],))
     return {"has_voice": False}
 
@@ -295,8 +315,10 @@ def home():
 
 
 @app.get("/demo")
-def demo_page():
-    return RedirectResponse(f"/c/{demo.CHILD_TOKEN}")
+def demo_page(request: Request):
+    demo.reset_if_stale()
+    judge = request.query_params.get("judge")
+    return RedirectResponse(f"/c/{demo.CHILD_TOKEN}" + (f"?judge={judge}" if is_judge_code(judge) else ""))
 
 
 @app.get("/join/{code}")

@@ -5,6 +5,7 @@ import logging
 import secrets
 import string
 import uuid
+from contextvars import ContextVar
 from datetime import date, datetime, timedelta, timezone
 
 from fastapi import HTTPException
@@ -20,6 +21,7 @@ FALLBACK_STARTERS = [
     "What are you looking forward to this week?",
 ]
 TS = "%Y-%m-%d %H:%M:%S"  # same format as SQLite's CURRENT_TIMESTAMP (UTC)
+IS_JUDGE: ContextVar[bool] = ContextVar("is_judge", default=False)
 
 
 # ---------- small helpers ----------
@@ -60,13 +62,14 @@ def read_media(name: str) -> bytes:
 
 
 def spend(units: int = 1) -> None:
-    """Count Sarvam-backed work against the daily cap."""
-    day = today_ist().isoformat()
+    """Count Sarvam-backed work against the daily cap (judges get a separate, larger one)."""
+    judge = IS_JUDGE.get()
+    day = ("judge:" if judge else "") + today_ist().isoformat()
     with db.connect() as conn:
         conn.execute("INSERT INTO usage (day, count) VALUES (?, ?) ON CONFLICT(day) DO UPDATE SET count = count + ?",
                      (day, units, units))
         used = conn.execute("SELECT count FROM usage WHERE day = ?", (day,)).fetchone()["count"]
-    if used > config.DAILY_LIMIT:
+    if used > (config.JUDGE_LIMIT if judge else config.DAILY_LIMIT):
         raise HTTPException(429, "Today's demo limit is used up. Please try again tomorrow.")
 
 
