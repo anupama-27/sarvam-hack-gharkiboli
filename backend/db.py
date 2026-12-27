@@ -78,6 +78,22 @@ CREATE TABLE IF NOT EXISTS usage (
     day TEXT PRIMARY KEY,
     count INTEGER NOT NULL DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS quiz (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    child_id INTEGER NOT NULL REFERENCES person(id),
+    elder_id INTEGER NOT NULL REFERENCES person(id),
+    message_id INTEGER NOT NULL REFERENCES message(id),
+    question TEXT NOT NULL,
+    answer_native TEXT NOT NULL,
+    answer_roman TEXT NOT NULL,
+    answer_english TEXT NOT NULL,
+    hint_audio TEXT,
+    best REAL NOT NULL DEFAULT 0,
+    phrase_id INTEGER REFERENCES phrase(id),
+    state TEXT NOT NULL DEFAULT 'open' CHECK (state IN ('open', 'passed', 'skipped')),
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (child_id, message_id)
+);
 """
 
 

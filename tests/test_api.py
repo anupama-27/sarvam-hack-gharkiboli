@@ -45,6 +45,7 @@ def calls(monkeypatch):
     monkeypatch.setattr(sarvam_svc, "translate", translate)
     monkeypatch.setattr(sarvam_svc, "converse", lambda text, source, target: translate(text, source, target, target != "en-IN"))
     monkeypatch.setattr(sarvam_svc, "romanise", lambda text, lang: "saappittiyaa kannaa")
+    monkeypatch.setattr(sarvam_svc, "transliterate", lambda text, source, target="en-IN": text)
     monkeypatch.setattr(sarvam_svc, "transcribe", lambda wav, name, kind, lang: log.append(("stt", lang)) or heard["text"])
     monkeypatch.setattr(sarvam_svc, "create_voice", lambda wav, name: "voice-1")
     monkeypatch.setattr(sarvam_svc, "speak_cloned", lambda voice, text, lang: log.append(("clone", voice, text, lang)) or b"mp3")
@@ -176,6 +177,36 @@ def test_practice_scores_pronunciation_and_unlocks_real_voice(client, calls):
     assert hit["passed"] is True and hit["phrase"]["learned"] is True and hit["phrase"]["real_audio_url"]
     progress = client.get(f"/api/c/{token}/elders/{elder['id']}/progress").json()
     assert progress["learned"] == 1 and progress["streak"] == 1
+
+
+def test_paati_quizzes_you_in_her_real_voice_and_a_good_answer_goes_back_in_yours(client, calls, monkeypatch):
+    token, elder = with_voice(client)
+    url = f"/api/c/{token}/elders/{elder['id']}/quiz"
+    assert client.get(url).json()["quiz"] is None  # nothing from her yet
+    learned_phrase(client, token, elder)  # she sends a voice note
+    monkeypatch.setattr(sarvam_svc, "make_quiz", lambda native, english, lang, name="": {
+        "question": "GRANDPARENT asked if you have eaten", "answer": "ஆமா பாட்டி, சாப்பிட்டேன்", "english": "Yes Paati, I ate"})
+    quiz = client.get(url).json()["quiz"]
+    assert quiz["question"] == "Paati asked if you have eaten" and quiz["her_audio_url"] and quiz["hint_audio_url"]
+    assert client.get(url).json()["quiz"]["id"] == quiz["id"]  # same open question until answered or skipped
+
+    calls.heard["text"] = "வணக்கம்"
+    wrong = client.post(f"/api/c/{token}/quiz/{quiz['id']}/answer", files={"audio": ("a.webm", b"x", "audio/webm")}).json()
+    assert wrong["passed"] is False and wrong["quiz"]["state"] == "open"
+    calls.heard["text"] = "ஆமா பாட்டி சாப்பிட்டேன்"
+    right = client.post(f"/api/c/{token}/quiz/{quiz['id']}/answer", files={"audio": ("a.webm", b"x", "audio/webm")}).json()
+    assert right["passed"] is True and right["quiz"]["state"] == "passed" and right["quiz"]["phrase_id"]
+
+    sent = client.post(f"/api/c/{token}/elders/{elder['id']}/messages", data={"phrase_id": right["quiz"]["phrase_id"]}).json()
+    assert sent["real_share"] == 1 and sent["native"] == "ஆமா பாட்டி, சாப்பிட்டேன்"
+    assert client.get(url).json()["quiz"] is None  # her only message has been used
+
+
+def test_quiz_answers_in_the_wrong_script_are_not_used(client, monkeypatch):
+    token, elder = with_voice(client)
+    learned_phrase(client, token, elder)
+    monkeypatch.setattr(sarvam_svc, "make_quiz", lambda *a, **k: {"question": "Q", "answer": "Yes I ate", "english": "Yes"})
+    assert client.get(f"/api/c/{token}/elders/{elder['id']}/quiz").json()["quiz"] is None
 
 
 def test_learned_phrase_goes_out_in_the_real_voice_stitched_with_the_clone(client, calls):

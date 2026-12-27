@@ -50,6 +50,84 @@
   function showTab(name) {
     document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("on", t.dataset.tab === name));
     document.querySelectorAll(".panel").forEach((p) => { p.hidden = p.dataset.panel !== name; });
+    if (name === "learn" && quizFor !== elder.id) refreshQuiz().catch((error) => showError(error.message));
+  }
+
+  // ---------- Paati quizzes you ----------
+  let quizFor = null;
+  let quizResult = null;
+
+  async function refreshQuiz(skip = false) {
+    quizFor = elder.id;
+    quizResult = null;
+    $("quizBox").replaceChildren(el("p", { class: "muted", text: `Getting a question from ${elder.name}…` }));
+    const { quiz } = await api(`${base}/elders/${elder.id}/quiz${skip ? "/next" : ""}`, { method: skip ? "POST" : "GET" });
+    renderQuiz(quiz);
+  }
+
+  function renderQuiz(q) {
+    const box = $("quizBox");
+    if (!q) {
+      return box.replaceChildren(el("span", { class: "eyebrow", text: `${elder.name} asks you` }),
+        el("p", { class: "muted", text: `When ${elder.name} sends a voice message, ${elder.name} will ask you something here, in their own voice.` }));
+    }
+    const answer = el("button", { class: "btn primary", type: "button" }, icon("mic"), `Answer in ${elder.lang_label}`);
+    let attempt = null;
+    answer.addEventListener("click", async () => {
+      showError("");
+      if (!attempt) {
+        try { attempt = await startRecording(); } catch (error) { return showError(error.message); }
+        answer.classList.add("recording");
+        answer.replaceChildren(icon("stop"), "Stop and check");
+        return;
+      }
+      const current = attempt;
+      attempt = null;
+      answer.disabled = true;
+      answer.classList.remove("recording");
+      answer.textContent = "Listening…";
+      try {
+        const { blob } = await current.stop();
+        quizResult = await api(`${base}/quiz/${q.id}/answer`, { method: "POST", body: form({ audio: blob }) });
+        renderQuiz(quizResult.quiz);
+        refreshProgress().catch(() => {});
+      } catch (error) {
+        showError(error.message);
+        answer.disabled = false;
+        answer.replaceChildren(icon("mic"), `Answer in ${elder.lang_label}`);
+      }
+    });
+    const hint = el("div", { class: "quiz-hint", hidden: true },
+      el("div", { class: "script", lang: elder.lang, text: q.answer }),
+      q.roman ? el("div", { class: "roman", text: q.roman }) : null,
+      el("div", { class: "meaning", text: q.english }),
+      q.hint_audio_url ? voice(q.hint_audio_url, "Slowly") : null);
+    const passed = q.state === "passed";
+    const send = el("button", { class: "btn primary", type: "button", text: `Send it to ${elder.name} in your voice` });
+    send.addEventListener("click", () => guarded(send, "Sending…", async () => {
+      await api(`${base}/elders/${elder.id}/messages`, { method: "POST", body: form({ phrase_id: q.phrase_id }) });
+      send.replaceWith(el("span", { class: "ok", text: `Sent. ${elder.name} will hear you say it yourself.` }));
+      refreshTimeline().catch(() => {});
+      refreshProgress().catch(() => {});
+    }));
+    const r = quizResult && quizResult.quiz.id === q.id ? quizResult : null;
+    box.replaceChildren(...[
+      el("div", { class: "row", style: "justify-content:space-between" },
+        el("span", { class: "eyebrow", text: `${elder.name} asks you` }),
+        el("button", { class: "link", type: "button", text: passed ? "Next question" : "Another question",
+          onclick: () => refreshQuiz(true).catch((error) => showError(error.message)) })),
+      el("p", { class: "quiz-q", text: q.question }),
+      el("div", { class: "row" }, q.her_audio_url ? voice(q.her_audio_url, `${elder.name}'s voice`) : null,
+        el("span", { class: "muted", lang: elder.lang, text: q.her_words })),
+      passed ? null : el("div", { class: "row", style: "margin-top:14px" }, answer,
+        el("button", { class: "link", type: "button", text: "Show a hint",
+          onclick: (event) => { hint.hidden = false; event.target.remove(); } })),
+      passed ? null : hint,
+      r ? el("p", { class: `result ${r.passed ? "ok" : "warn"}`,
+        text: r.passed ? `${Math.round(r.score * 100)}% match. Well said!`
+          : `${Math.round(r.score * 100)}% match. Sarvam heard “${r.heard}”. Try the hint and answer again.` }) : null,
+      passed ? el("div", { class: "row", style: "margin-top:10px" },
+        el("span", { lang: elder.lang, class: "token", text: q.answer }), send) : null].filter(Boolean));
   }
 
   // ---------- layout ----------
@@ -102,6 +180,7 @@
     $("weeklyResult").replaceChildren();
     $("timeline").replaceChildren();
     if (!home.me.has_voice) return;
+    if (!document.querySelector('[data-panel="learn"]').hidden) refreshQuiz().catch(() => {});
     await Promise.all([refreshTimeline(), refreshProgress(), refreshCare(), refreshStarters()].map((p) => p.catch(() => {})));
   }
 

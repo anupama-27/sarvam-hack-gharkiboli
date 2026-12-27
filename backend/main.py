@@ -233,6 +233,22 @@ async def practise(token: str, phrase_id: int, audio_file: UploadFile = File(...
     return core.practise(child, phrase_id, await read_upload(audio_file, MAX_AUDIO_BYTES))
 
 
+@app.get("/api/c/{token}/elders/{elder_id}/quiz")
+def get_quiz(token: str, elder_id: int):
+    return {"quiz": core.current_quiz(*child_and_elder(token, elder_id))}
+
+
+@app.post("/api/c/{token}/elders/{elder_id}/quiz/next")
+def next_quiz(token: str, elder_id: int):
+    return {"quiz": core.current_quiz(*child_and_elder(token, elder_id), skip=True)}
+
+
+@app.post("/api/c/{token}/quiz/{quiz_id}/answer")
+async def answer_quiz(token: str, quiz_id: int, audio_file: UploadFile = File(..., alias="audio")):
+    child = core.get_person(token, "child")
+    return core.answer_quiz(child, quiz_id, await read_upload(audio_file, MAX_AUDIO_BYTES))
+
+
 @app.get("/api/c/{token}/elders/{elder_id}/wellbeing")
 def get_wellbeing(token: str, elder_id: int):
     return core.wellbeing(*child_and_elder(token, elder_id))

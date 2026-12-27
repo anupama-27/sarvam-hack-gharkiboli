@@ -310,6 +310,108 @@ def practise(child: dict, phrase_id: int, recording: bytes) -> dict:
     return {"score": round(score, 2), "passed": passed, "heard": heard, "phrase": phrase_view(updated)}
 
 
+# ---------- Paati quizzes you ----------
+
+def quiz_view(q: dict | None) -> dict | None:
+    if q is None:
+        return None
+    asked = get_message(q["message_id"])
+    return {
+        "id": q["id"],
+        "question": q["question"],
+        "her_audio_url": media_url(asked["original_audio"]),
+        "her_words": asked["native"],
+        "answer": q["answer_native"],
+        "roman": q["answer_roman"],
+        "english": q["answer_english"],
+        "hint_audio_url": media_url(q["hint_audio"]),
+        "best": round(q["best"], 2),
+        "state": q["state"],
+        "phrase_id": q["phrase_id"],
+    }
+
+
+def current_quiz(child: dict, elder: dict, skip: bool = False) -> dict | None:
+    """The open question for this grandchild, made from her latest voice message not yet used for a quiz."""
+    open_quiz = db.one("SELECT * FROM quiz WHERE child_id = ? AND elder_id = ? AND state = 'open' ORDER BY id DESC",
+                       (child["id"], elder["id"]))
+    if open_quiz and not skip:
+        return quiz_view(open_quiz)
+    if open_quiz:
+        db.execute("UPDATE quiz SET state = 'skipped' WHERE id = ?", (open_quiz["id"],))
+    candidates = db.all_rows(
+        "SELECT * FROM message m WHERE elder_id = ? AND direction = 'to_child' AND original_audio IS NOT NULL"
+        " AND (child_id = ? OR child_id IS NULL)"
+        " AND NOT EXISTS (SELECT 1 FROM quiz q WHERE q.child_id = ? AND q.message_id = m.id)"
+        " ORDER BY id DESC LIMIT 3", (elder["id"], child["id"], child["id"]))
+    for m in candidates:
+        try:
+            spend(2)
+            try:
+                called = sarvam_svc.transliterate(elder["name"], config.CHILD_LANG, elder["lang"])
+            except SOFT_ERRORS:
+                called = elder["name"]
+            made = sarvam_svc.make_quiz(m["native"], m["english"], config.ELDER_LANGS[elder["lang"]], called)
+            if not made or not sarvam_svc.in_script(made["answer"], elder["lang"]):
+                db.execute("INSERT INTO quiz (child_id, elder_id, message_id, question, answer_native, answer_roman,"
+                           " answer_english, state) VALUES (?, ?, ?, '', '', '', '', 'skipped')",
+                           (child["id"], elder["id"], m["id"]))
+                continue
+            try:
+                roman = sarvam_svc.romanise(made["answer"], elder["lang"])
+            except SOFT_ERRORS:
+                roman = ""
+            try:
+                hint = save_media(sarvam_svc.narrate(made["answer"], elder["lang"], pace=0.75), "mp3")
+            except SOFT_ERRORS:
+                hint = None
+        except SOFT_ERRORS as error:
+            log.warning("quiz generation skipped: %s", error)
+            return None
+        question = made["question"].replace("GRANDPARENT", elder["name"])
+        quiz_id = db.execute(
+            "INSERT INTO quiz (child_id, elder_id, message_id, question, answer_native, answer_roman, answer_english,"
+            " hint_audio) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (child["id"], elder["id"], m["id"], question, made["answer"], roman, made["english"], hint))
+        return quiz_view(db.one("SELECT * FROM quiz WHERE id = ?", (quiz_id,)))
+    return None
+
+
+def answer_quiz(child: dict, quiz_id: int, recording: bytes) -> dict:
+    """Score a spoken answer; a passing one becomes a learned phrase, ready to send to her in the real voice."""
+    q = db.one("SELECT * FROM quiz WHERE id = ? AND child_id = ? AND state != 'skipped'", (quiz_id, child["id"]))
+    if q is None:
+        raise HTTPException(404, "Question not found")
+    elder = db.one("SELECT * FROM person WHERE id = ?", (q["elder_id"],))
+    wav = audio.to_wav(recording, trim=True)
+    if audio.seconds(wav) < 0.4:
+        raise HTTPException(422, "That was too short. Hold the button and say the whole answer.")
+    spend()
+    heard = sarvam_svc.transcribe(wav, "answer.wav", "audio/wav", elder["lang"])
+    score = difflib.SequenceMatcher(None, sarvam_svc.squash(heard), sarvam_svc.squash(q["answer_native"])).ratio()
+    passed = score >= config.PASS_SCORE
+    if passed and score >= q["best"]:
+        clip = save_media(audio.to_mp3(wav), "mp3")
+        if q["phrase_id"]:
+            db.execute("UPDATE phrase SET best = ?, real_audio = ?, real_seconds = ? WHERE id = ?",
+                       (score, clip, audio.seconds(wav), q["phrase_id"]))
+            phrase_id = q["phrase_id"]
+        else:
+            phrase_id = db.execute(
+                "INSERT INTO phrase (child_id, elder_id, message_id, native, roman, english, audio, best, real_audio,"
+                " real_seconds, learned_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (child["id"], elder["id"], q["message_id"], q["answer_native"], q["answer_roman"], q["answer_english"],
+                 q["hint_audio"], score, clip, audio.seconds(wav), now_ts()))
+        db.execute("UPDATE quiz SET best = ?, phrase_id = ?, state = 'passed' WHERE id = ?", (score, phrase_id, quiz_id))
+    elif score > q["best"]:
+        db.execute("UPDATE quiz SET best = ? WHERE id = ?", (score, quiz_id))
+    updated = db.one("SELECT * FROM quiz WHERE id = ?", (quiz_id,))
+    if updated["phrase_id"]:
+        db.execute("INSERT INTO practice (phrase_id, child_id, heard, score, passed) VALUES (?, ?, ?, ?, ?)",
+                   (updated["phrase_id"], child["id"], heard, score, int(passed)))
+    return {"score": round(score, 2), "passed": passed, "heard": heard, "quiz": quiz_view(updated)}
+
+
 def streak(child_id: int) -> int:
     """Consecutive days (IST) with a passed practice or a real-voice message."""
     rows = db.all_rows("SELECT created_at FROM practice WHERE child_id = ? AND passed = 1 UNION ALL "

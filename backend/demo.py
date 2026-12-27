@@ -24,6 +24,7 @@ def reset_if_stale(hours: int = 24) -> None:
     if family and family["created_at"] < db.one(f"SELECT datetime('now', '-{int(hours)} hours') AS t")["t"]:
         with db.connect() as conn:
             people = "SELECT id FROM person WHERE family_id = ?"
+            conn.execute(f"DELETE FROM quiz WHERE child_id IN ({people})", (family["id"],))
             conn.execute(f"DELETE FROM practice WHERE child_id IN ({people})", (family["id"],))
             conn.execute(f"DELETE FROM phrase WHERE child_id IN ({people})", (family["id"],))
             conn.execute("DELETE FROM message WHERE family_id = ?", (family["id"],))

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Ghar Ki Boli</title>
-  <link rel="stylesheet" href="/static/style.css?v=4">
+  <link rel="stylesheet" href="/static/style.css?v=6">
 </head>
 <body>
 <header class="topbar">
@@ -28,7 +28,7 @@
     </div>
     <ol>
       <li>Play <b>What Paati hears</b> on the latest message from Aarav. The first words are his <b>real voice</b>, the rest is the AI copy. The bar shows the split.</li>
-      <li>Open <b>Phrasebook</b>. Every phrase came from Paati's own messages. Play <b>Aarav's try</b>, or press <b>Practise</b> and say one yourself.</li>
+      <li>Open <b>Phrasebook</b>. Paati asks you something <b>in her real voice</b>: answer out loud in Tamil (there's a hint). Every phrase below came from her own messages; play <b>Aarav's try</b> to hear one he learned.</li>
       <li>Back in Conversation, tap a phrase under <b>Say it in your own voice</b>, type a line and send it.</li>
       <li>Open <a id="tourElder" href="/e/demo-paati" target="_blank" rel="noopener">Paati's screen</a> and tap start: she hears it, with "Aarav said this in your language, in his own voice".</li>
       <li>See <b>Family care</b>: Prism caught "the house is so quiet without you".</li>
@@ -84,6 +84,7 @@
       </section>
 
       <section class="panel" data-panel="learn" hidden>
+        <section id="quizBox" class="quiz"></section>
         <h2><span class="elderName"></span>'s words, for you to learn</h2>
         <p class="panel-intro">Each time <span class="elderName"></span> replies, Sarvam picks one phrase from their own words.
           Listen, say it, and once Sarvam hears it right it's yours. It goes out in your real voice from then on.</p>
@@ -147,7 +148,7 @@
     </aside>
   </div>
 </div>
-<script src="/static/recorder.js?v=4"></script>
-<script src="/static/child.js?v=4"></script>
+<script src="/static/recorder.js?v=6"></script>
+<script src="/static/child.js?v=6"></script>
 </body>
 </html>

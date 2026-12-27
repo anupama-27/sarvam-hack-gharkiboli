@@ -97,9 +97,9 @@ def narrate(text: str, language: str, pace: float = 1.0) -> bytes:
     return base64.b64decode(response.audios[0])
 
 
-def transliterate(text: str, source: str) -> str:
-    """Native script -> English letters, so a grandchild who can't read the script can still say it."""
-    response = client().text.transliterate(input=text, source_language_code=source, target_language_code="en-IN")
+def transliterate(text: str, source: str, target: str = "en-IN") -> str:
+    """Change script only: native -> English letters (default), or a romanised name -> native script."""
+    response = client().text.transliterate(input=text, source_language_code=source, target_language_code=target)
     return response.transliterated_text.strip()
 
 
@@ -231,6 +231,25 @@ def pick_phrase(native: str, english: str, language_name: str) -> dict:
     text, meaning = str(phrase.get("native", "")).strip(), str(phrase.get("english", "")).strip()
     # Only keep it if it really is her words, so the lesson never teaches something she didn't say.
     return {"native": text, "english": meaning} if text and meaning and squash(text) in squash(native) else {}
+
+
+def make_quiz(native: str, english: str, language_name: str, elder_name: str = "") -> dict:
+    """105B turns something the grandparent said into a tiny speaking exercise: what she asked, and a short,
+    natural reply the grandchild could say back to her in her language."""
+    called = elder_name or "Grandma"
+    system = (
+        f"A grandparent, whom the grandchild calls '{called}', said something in {language_name}. Write a speaking "
+        f"exercise for the grandchild, who is a beginner in {language_name}. Reply with only JSON: "
+        '{"question": "<one short English line to the grandchild in the second person, starting with GRANDPARENT, '
+        "e.g. 'GRANDPARENT asked if you have eaten' or 'GRANDPARENT said the house is quiet without you'>\", "
+        f'"answer": "<a warm, simple reply of 2 to 5 words the grandchild could say back, in {language_name} script, '
+        f"spoken style. If it addresses the grandparent, use exactly '{called}'; never use any other relationship "
+        'word>", "english": "<short English meaning of that reply>"}'
+    )
+    data = parse_json_object(chat(system, f"Her words ({language_name}): {native}\nEnglish: {english}",
+                                  max_tokens=250, temperature=0.3))
+    question, answer, meaning = (str(data.get(k, "")).strip() for k in ("question", "answer", "english"))
+    return {"question": question, "answer": answer, "english": meaning} if question and answer and meaning else {}
 
 
 def pick_addressee(english: str, names: list[str]) -> str | None:
