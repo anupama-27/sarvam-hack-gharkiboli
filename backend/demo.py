@@ -8,8 +8,9 @@ import shutil
 
 from . import config, db
 
-CHILD_TOKEN = "demo-aarav"
-ELDER_TOKEN = "demo-paati"
+CHILD_TOKEN = "demo-manu"
+ELDER_TOKEN = "demo-dida"
+RENAMED = {"demo-aarav": CHILD_TOKEN, "demo-paati": ELDER_TOKEN}  # the demo used to be in Tamil; keep old links working
 DEMO_JSON = config.DEMO_DIR / "demo.json"
 
 
@@ -37,23 +38,21 @@ def seed() -> None:
     if db.one("SELECT id FROM person WHERE token = ?", (CHILD_TOKEN,)):
         return
     data = json.loads(DEMO_JSON.read_text(encoding="utf-8")) if DEMO_JSON.exists() else {}
-    for name in data.get("files", []):
-        target = config.MEDIA_DIR / name
-        if not target.exists():
-            shutil.copy(config.DEMO_DIR / name, target)
+    for name in data.get("files", []):  # always copy: a regenerated demo reuses file names
+        shutil.copy(config.DEMO_DIR / name, config.MEDIA_DIR / name)
     child, elder = data.get("child", {}), data.get("elder", {})
     with db.connect() as conn:
         family_id = conn.execute("INSERT INTO family (join_code) VALUES ('DEMO00')").lastrowid
         child_id = conn.execute(
             "INSERT INTO person (family_id, role, token, name, lang, voice_id, photo) VALUES (?, 'child', ?, ?, ?, ?, ?)",
-            (family_id, CHILD_TOKEN, child.get("name", "Aarav"), config.CHILD_LANG, child.get("voice_id"),
+            (family_id, CHILD_TOKEN, child.get("name", "Manu"), config.CHILD_LANG, child.get("voice_id"),
              child.get("photo"))).lastrowid
         ui = dict(elder.get("ui", {}))
         if elder.get("said_it"):
             ui[f"said_it:{child_id}"] = elder["said_it"]  # so new real-voice messages in the demo reuse it
         elder_id = conn.execute(
             "INSERT INTO person (family_id, role, token, name, lang, ui_json, photo) VALUES (?, 'elder', ?, ?, ?, ?, ?)",
-            (family_id, ELDER_TOKEN, elder.get("name", "Paati"), elder.get("lang", "ta-IN"),
+            (family_id, ELDER_TOKEN, elder.get("name", "Dida"), elder.get("lang", "bn-IN"),
              json.dumps(ui, ensure_ascii=False), elder.get("photo"))).lastrowid
         phrase_ids = []
         for p in data.get("phrases", []):

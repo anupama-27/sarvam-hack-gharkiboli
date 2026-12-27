@@ -13,6 +13,8 @@ from fastapi.testclient import TestClient
 from backend import audio, config, db, sarvam_svc, whatsapp
 from backend.main import app
 
+REAL_TRANSLATE = sarvam_svc.translate  # before the autouse stub replaces it
+
 HER_WORDS = "சாப்பிட்டியா கண்ணா? என் முழங்கால் வலிக்குது"
 REAL_PICK_PHRASE = sarvam_svc.pick_phrase
 REAL_CONVERSE = sarvam_svc.converse
@@ -328,16 +330,16 @@ def test_judge_link_lifts_the_daily_limit(client, monkeypatch):
 
 
 def test_demo_family_resets_daily_and_its_voice_cannot_be_deleted(client):
-    assert client.delete("/api/c/demo-aarav/voice").status_code == 403
-    elder_id = client.get("/api/c/demo-aarav").json()["elders"][0]["id"]
-    before = len(client.get(f"/api/c/demo-aarav/elders/{elder_id}/messages").json())
-    client.post(f"/api/c/demo-aarav/elders/{elder_id}/messages", data={"text": "a judge was here"})
+    assert client.delete("/api/c/demo-manu/voice").status_code == 403
+    elder_id = client.get("/api/c/demo-manu").json()["elders"][0]["id"]
+    before = len(client.get(f"/api/c/demo-manu/elders/{elder_id}/messages").json())
+    client.post(f"/api/c/demo-manu/elders/{elder_id}/messages", data={"text": "a judge was here"})
     client.get("/demo", follow_redirects=False)  # not stale yet: kept
-    assert len(client.get(f"/api/c/demo-aarav/elders/{elder_id}/messages").json()) == before + 1
+    assert len(client.get(f"/api/c/demo-manu/elders/{elder_id}/messages").json()) == before + 1
     db.execute("UPDATE family SET created_at = datetime('now', '-2 days') WHERE join_code = 'DEMO00'")
     client.get("/demo", follow_redirects=False)
-    elder_id = client.get("/api/c/demo-aarav").json()["elders"][0]["id"]
-    assert len(client.get(f"/api/c/demo-aarav/elders/{elder_id}/messages").json()) == before
+    elder_id = client.get("/api/c/demo-manu").json()["elders"][0]["id"]
+    assert len(client.get(f"/api/c/demo-manu/elders/{elder_id}/messages").json()) == before
 
 
 # ---------- WhatsApp ----------
@@ -465,8 +467,10 @@ def test_whatsapp_routing_with_several_grandchildren(client, wa, monkeypatch):
 def test_pages(client):
     token, elder = family(client)
     assert "Ghar Ki Boli" in client.get("/").text
-    assert client.get("/demo", follow_redirects=False).headers["location"] == "/c/demo-aarav"
-    assert client.get("/c/demo-aarav").status_code == 200
+    assert client.get("/demo", follow_redirects=False).headers["location"] == "/c/demo-manu"
+    assert client.get("/c/demo-manu").status_code == 200
+    assert client.get("/c/demo-aarav", follow_redirects=False).headers["location"] == "/demo"  # links to the old Tamil demo
+    assert client.get("/e/demo-paati", follow_redirects=False).headers["location"] == "/e/demo-dida"
     page = client.get(elder["web_link"]).text
     assert "__TOKEN__" not in page and f"{elder['web_link']}/manifest.webmanifest" in page
     assert client.get(f"{elder['web_link']}/manifest.webmanifest").json()["display"] == "standalone"
@@ -475,3 +479,21 @@ def test_pages(client):
     assert client.get("/c/nope").status_code == 404 and client.get("/e/nope").status_code == 404
     assert "isn't on the server any more" in client.get("/c/nope").text
     assert "Privacy policy" in client.get("/privacy").text
+
+
+def test_translate_falls_back_to_sarvam_translate_when_mayura_fails(monkeypatch):
+    from types import SimpleNamespace
+
+    from sarvamai.core.api_error import ApiError
+
+    models = []
+
+    def fake_translate(input, model, **_):
+        models.append(model)
+        if model == "mayura:v1":
+            raise ApiError(status_code=500, body="Internal server error")
+        return SimpleNamespace(translated_text=" আবার শোনো ")
+
+    monkeypatch.setattr(sarvam_svc, "client", lambda: SimpleNamespace(text=SimpleNamespace(translate=fake_translate)))
+    assert REAL_TRANSLATE("Listen again", "en-IN", "bn-IN") == "আবার শোনো"
+    assert models == ["mayura:v1", "sarvam-translate:v1"]

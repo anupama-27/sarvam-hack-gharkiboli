@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Ghar Ki Boli · the language of home</title>
-  <link rel="stylesheet" href="/static/style.css?v=8">
+  <link rel="stylesheet" href="/static/style.css?v=9">
 </head>
 <body>
 <div class="landing">
@@ -16,10 +16,10 @@
   <div class="hero">
     <div>
       <h1>Talk to your grandparents in <em>their</em> language. Then learn to say it yourself.</h1>
-      <p class="lede">You write in English. Paati hears it in Tamil, in your cloned voice, on WhatsApp.
+      <p class="lede">You write in English. Dida hears it in Bengali, in your cloned voice, on WhatsApp.
         Every reply she sends teaches you one of her phrases. The more you learn, the more she hears your real voice.</p>
       <div class="scripts" aria-label="'Home' in Indian languages">
-        <span lang="ta">வீடு</span><span lang="hi">घर</span><span lang="bn">বাড়ি</span><span lang="te">ఇల్లు</span>
+        <span lang="bn">বাড়ি</span><span lang="hi">घर</span><span lang="ta">வீடு</span><span lang="te">ఇల్లు</span>
         <span lang="kn">ಮನೆ</span><span lang="ml">വീട്</span><span lang="gu">ઘર</span><span lang="pa">ਘਰ</span><span lang="or">ଘର</span>
       </div>
       <ul class="steps">
@@ -31,16 +31,16 @@
 
     <div>
       <a class="sheet demo-link" href="/demo">
-        <span><span class="eyebrow">See it first</span><br><b>Aarav and his Paati, three weeks in</b><br>
+        <span><span class="eyebrow">See it first</span><br><b>Manu and his Dida, three weeks in</b><br>
           <small>A demo family with synthetic voices</small></span>
         <span class="arrow">→</span>
       </a>
       <form id="setup" class="sheet">
         <h2>Start your family</h2>
         <label class="field" for="child">Your name</label>
-        <input id="child" type="text" maxlength="40" required placeholder="Aarav">
+        <input id="child" type="text" maxlength="40" required placeholder="Manu">
         <label class="field" for="elder">What do you call your grandparent?</label>
-        <input id="elder" type="text" maxlength="40" required placeholder="Paati">
+        <input id="elder" type="text" maxlength="40" required placeholder="Dida">
         <label class="field" for="lang">They speak</label>
         <select id="lang"></select>
         <div id="error" class="error" hidden></div>
@@ -50,7 +50,7 @@
     </div>
   </div>
 </div>
-<script src="/static/recorder.js?v=8"></script>
+<script src="/static/recorder.js?v=9"></script>
 <script>
   const { api, el } = Awaaz;
   const saved = localStorage.getItem("gkb_token");

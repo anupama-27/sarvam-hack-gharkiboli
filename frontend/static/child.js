@@ -17,7 +17,7 @@
 
   localStorage.setItem("gkb_token", token);
   $("micBtn").append(icon("mic"));
-  if (token === "demo-aarav" && localStorage.getItem("gkb_tour") !== "hidden") $("tour").hidden = false;
+  if (token === "demo-manu" && localStorage.getItem("gkb_tour") !== "hidden") $("tour").hidden = false;
   $("tourClose").addEventListener("click", () => { $("tour").hidden = true; localStorage.setItem("gkb_tour", "hidden"); });
 
   function showError(message) {
@@ -54,7 +54,7 @@
     if (name === "learn" && quizFor !== elder.id) refreshQuiz().catch((error) => showError(error.message));
   }
 
-  // ---------- Paati quizzes you ----------
+  // ---------- She quizzes you ----------
   let quizFor = null;
   let quizResult = null;
 

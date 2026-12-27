@@ -54,9 +54,14 @@ def translate(text: str, source: str, target: str, colloquial: bool = False) -> 
         kwargs = {"model": "mayura:v1", "mode": "modern-colloquial" if colloquial else "formal"}
     else:
         kwargs = {"model": "sarvam-translate:v1"}
-    response = client().text.translate(
-        input=text, source_language_code=source, target_language_code=target, **kwargs
-    )
+    try:
+        response = client().text.translate(input=text, source_language_code=source, target_language_code=target, **kwargs)
+    except ApiError as error:
+        # Mayura sometimes fails on a short line (seen with Bengali); Sarvam-Translate handles the same text.
+        if kwargs["model"] != "mayura:v1" or (error.status_code or 0) < 500:
+            raise
+        response = client().text.translate(input=text, source_language_code=source, target_language_code=target,
+                                           model="sarvam-translate:v1")
     return response.translated_text.strip()
 
 

@@ -369,6 +369,8 @@ def join_page(code: str):
 
 @app.get("/c/{token}")
 def child_page(token: str):
+    if token in demo.RENAMED:
+        return RedirectResponse("/demo")
     if not db.one("SELECT id FROM person WHERE token = ? AND role = 'child'", (token,)):
         return gone_page()
     return page("child.html")
@@ -376,6 +378,8 @@ def child_page(token: str):
 
 @app.get("/e/{token}")
 def elder_page(token: str):
+    if token in demo.RENAMED:
+        return RedirectResponse(f"/e/{demo.RENAMED[token]}")
     if not db.one("SELECT id FROM person WHERE token = ? AND role = 'elder'", (token,)):
         return gone_page()
     html = (config.FRONTEND_DIR / "elder.html").read_text(encoding="utf-8").replace("__TOKEN__", token)
