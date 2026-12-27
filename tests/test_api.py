@@ -166,6 +166,41 @@ def test_converse_falls_back_to_mayura_when_105b_answers_in_the_wrong_script(mon
     assert ("translate", "I'm eating curd rice", "en-IN", "ta-IN", True) in calls
 
 
+def test_phrase_is_cut_from_her_own_voice_only_when_saaras_hears_it(client, calls, monkeypatch):
+    token, elder = with_voice(client)
+    replies = iter([HER_WORDS])  # her whole message first, then what Saaras hears in each cut
+    monkeypatch.setattr(sarvam_svc, "transcribe", lambda *a: next(replies, "சாப்பிட்டியா கண்ணா"))
+    phrase = learned_phrase(client, token, elder)
+    assert phrase["her_audio_url"] and client.get(phrase["her_audio_url"]).content.startswith(b"MP3")
+
+    token2, elder2 = with_voice(client)
+    monkeypatch.setattr(sarvam_svc, "transcribe", lambda *a: HER_WORDS)  # every cut sounds like the whole message
+    assert learned_phrase(client, token2, elder2)["her_audio_url"] is None  # narrator fallback only
+
+
+def test_word_by_word_breakdown_is_kept_only_if_it_is_really_the_phrase(client, monkeypatch):
+    token, elder = with_voice(client)
+    phrase = learned_phrase(client, token, elder)
+    url = f"/api/c/{token}/phrases/{phrase['id']}/words"
+    monkeypatch.setattr(sarvam_svc, "chat", lambda *a, **k: '[{"word": "வணக்கம்", "roman": "vanakkam", "meaning": "hello"}]')
+    assert client.get(url).json()["words"] == []
+    good = ('[{"word": "சாப்பிட்டியா", "roman": "saappittiyaa", "meaning": "did you eat"},'
+            ' {"word": "கண்ணா", "roman": "kannaa", "meaning": "dear"}]')
+    monkeypatch.setattr(sarvam_svc, "chat", lambda *a, **k: good)
+    assert [w["meaning"] for w in client.get(url).json()["words"]] == ["did you eat", "dear"]
+    monkeypatch.setattr(sarvam_svc, "chat", lambda *a, **k: "not called again")
+    assert client.get(url).json()["words"][1]["roman"] == "kannaa"  # cached
+    assert client.get(f"/api/c/{token}/elders/{elder['id']}/progress").json()["phrases"][0]["words"]
+
+
+def test_practice_says_which_words_were_heard(client, calls):
+    token, elder = with_voice(client)
+    phrase = learned_phrase(client, token, elder)
+    calls.heard["text"] = "சாப்பிட்டியா"
+    result = client.post(f"/api/c/{token}/phrases/{phrase['id']}/practice", files={"audio": ("t.webm", b"x", "audio/webm")}).json()
+    assert result["words"] == [{"word": "சாப்பிட்டியா", "ok": True}, {"word": "கண்ணா", "ok": False}]
+
+
 def test_practice_scores_pronunciation_and_unlocks_real_voice(client, calls):
     token, elder = with_voice(client)
     phrase = learned_phrase(client, token, elder)

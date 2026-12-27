@@ -1,5 +1,6 @@
 """Audio conversion with a bundled ffmpeg (imageio-ffmpeg), so no system install is needed."""
 import io
+import re
 import subprocess
 import tempfile
 import wave
@@ -45,16 +46,39 @@ def seconds(wav_bytes: bytes) -> float:
         return reader.getnframes() / reader.getframerate()
 
 
-def join(*wavs: bytes) -> bytes:
-    """Concatenate 16 kHz mono WAVs with a short pause between them."""
-    gap = b"\x00\x00" * int(RATE * GAP_SECONDS)
+def _write(frames: bytes) -> bytes:
     out = io.BytesIO()
     with wave.open(out, "wb") as writer:
         writer.setnchannels(1)
         writer.setsampwidth(2)
         writer.setframerate(RATE)
-        writer.writeframes(gap.join(_frames(w) for w in wavs))
+        writer.writeframes(frames)
     return out.getvalue()
+
+
+def cut(wav_bytes: bytes, start: float, end: float) -> bytes:
+    """A slice of a 16 kHz mono WAV, in seconds."""
+    frames = _frames(wav_bytes)
+    return _write(frames[int(start * RATE) * 2:int(end * RATE) * 2])
+
+
+def pauses(wav_bytes: bytes) -> list[float]:
+    """Midpoints of the short pauses in speech, in seconds (where a phrase can be cut cleanly)."""
+    with tempfile.TemporaryDirectory() as folder:
+        source = Path(folder, "in.wav")
+        source.write_bytes(wav_bytes)
+        command = [imageio_ffmpeg.get_ffmpeg_exe(), "-hide_banner", "-i", str(source),
+                   "-af", "silencedetect=noise=-35dB:d=0.12", "-f", "null", "-"]
+        log = subprocess.run(command, capture_output=True, timeout=60).stderr.decode(errors="ignore")
+    starts = [float(x) for x in re.findall(r"silence_start: ([\d.]+)", log)]
+    ends = [float(x) for x in re.findall(r"silence_end: ([\d.]+)", log)]
+    return [(a + b) / 2 for a, b in zip(starts, ends)]
+
+
+def join(*wavs: bytes) -> bytes:
+    """Concatenate 16 kHz mono WAVs with a short pause between them."""
+    gap = b"\x00\x00" * int(RATE * GAP_SECONDS)
+    return _write(gap.join(_frames(w) for w in wavs))
 
 
 def to_mp3(wav_bytes: bytes) -> bytes:

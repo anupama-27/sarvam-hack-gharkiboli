@@ -6,6 +6,7 @@ The app loads demo/demo.json on start (see backend/demo.py), so judges always fi
 import base64
 import json
 import shutil
+import sys
 
 from backend import audio, config, sarvam_svc as s
 
@@ -43,6 +44,27 @@ def speak(text: str, speaker: str, pace: float = 1.0) -> bytes:
     response = s.client().text_to_speech.convert(text=text, language_code=LANG, speaker=speaker, model="bulbul:v3",
                                                  pace=pace, output_audio_codec="mp3")
     return audio.to_wav(base64.b64decode(response.audios[0]), trim=True)
+
+
+def enrich(demo: dict) -> None:
+    """Each phrase gets a clip of Paati saying it (cut from her message) and a word-by-word breakdown."""
+    from backend import core
+
+    core.spend = lambda units=1: None  # an offline script, not a visitor
+    sources = [m for m in demo["messages"] if m["direction"] == "to_child"]
+    for i, phrase in enumerate(demo["phrases"]):
+        source = next((m for m in sources if s.squash(phrase["native"]) in s.squash(m["native"])), None)
+        if source:
+            wav = audio.to_wav((OUT / source["original_audio"]).read_bytes())
+            clip = core.cut_phrase(wav, source["native"], phrase["native"], LANG)
+            if clip:
+                name = f"p{i}-paati.mp3"
+                (OUT / name).write_bytes(audio.to_mp3(clip))
+                phrase["her_audio"] = name
+                if name not in demo["files"]:
+                    demo["files"].append(name)
+        phrase["words"] = s.gloss(phrase["native"], "Tamil") or None
+        print("...", phrase["native"], "| her clip:", bool(phrase.get("her_audio")), "| words:", bool(phrase["words"]))
 
 
 def main() -> None:
@@ -112,9 +134,15 @@ def main() -> None:
         "elder": {"name": "Paati", "lang": LANG, "ui": ui, "said_it": said_it},
         "phrases": phrases, "practice": practice, "messages": messages, "files": files,
     }
+    enrich(demo)
     (OUT / "demo.json").write_text(json.dumps(demo, ensure_ascii=False, indent=1), encoding="utf-8")
     print(f"wrote {len(files)} audio files and demo.json to {OUT}")
 
 
 if __name__ == "__main__":
-    main()
+    if sys.argv[1:] == ["--enrich"]:  # add her clips and breakdowns to the existing demo without remaking it
+        data = json.loads((OUT / "demo.json").read_text(encoding="utf-8"))
+        enrich(data)
+        (OUT / "demo.json").write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+    else:
+        main()

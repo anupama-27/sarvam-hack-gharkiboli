@@ -31,7 +31,15 @@
    "real_audio": "p0-aarav.mp3",
    "real_seconds": 0.7193125,
    "best": 0.86,
-   "learned_days_ago": 17
+   "learned_days_ago": 17,
+   "her_audio": "p0-paati.mp3",
+   "words": [
+    {
+     "word": "சாப்பிட்டியா?",
+     "roman": "saappittiya?",
+     "meaning": "Have you eaten?"
+    }
+   ]
   },
   {
    "native": "ரொம்ப சந்தோஷம்",
@@ -42,14 +50,50 @@
    "real_audio": "p1-aarav.mp3",
    "real_seconds": 1.14275,
    "best": 0.91,
-   "learned_days_ago": 12
+   "learned_days_ago": 12,
+   "her_audio": "p1-paati.mp3",
+   "words": [
+    {
+     "word": "ரொம்ப",
+     "roman": "romba",
+     "meaning": "very much"
+    },
+    {
+     "word": "சந்தோஷம்",
+     "roman": "santhosham",
+     "meaning": "happiness"
+    }
+   ]
   },
   {
    "native": "வீடு ரொம்ப அமைதியா இருக்கு",
    "english": "The house is very quiet",
    "days_ago": 9.49,
    "roman": "veedu romba amaithiyaa irukku",
-   "audio": "p2-slow.mp3"
+   "audio": "p2-slow.mp3",
+   "her_audio": "p2-paati.mp3",
+   "words": [
+    {
+     "word": "வீடு",
+     "roman": "vīdu",
+     "meaning": "house"
+    },
+    {
+     "word": "ரொம்ப",
+     "roman": "romb",
+     "meaning": "very much"
+    },
+    {
+     "word": "அமைதியா",
+     "roman": "amaithiyā",
+     "meaning": "quietly"
+    },
+    {
+     "word": "இருக்கு",
+     "roman": "irukku",
+     "meaning": "is present"
+    }
+   ]
   },
   {
    "native": "உடம்பு எப்படி இருக்கு?",
@@ -60,14 +104,45 @@
    "real_audio": "p3-aarav.mp3",
    "real_seconds": 1.2145,
    "best": 0.83,
-   "learned_days_ago": 3
+   "learned_days_ago": 3,
+   "her_audio": "p3-paati.mp3",
+   "words": [
+    {
+     "word": "உடம்பு",
+     "roman": "udambu",
+     "meaning": "body"
+    },
+    {
+     "word": "எப்படி",
+     "roman": "eppadi",
+     "meaning": "how"
+    },
+    {
+     "word": "இருக்கு",
+     "roman": "irukku",
+     "meaning": "is"
+    }
+   ]
   },
   {
    "native": "சர்க்கரை பொங்கல்",
    "english": "Sweet pongal",
    "days_ago": 0.99,
    "roman": "sarkkarai pongal",
-   "audio": "p4-slow.mp3"
+   "audio": "p4-slow.mp3",
+   "her_audio": "p4-paati.mp3",
+   "words": [
+    {
+     "word": "சர்க்கரை",
+     "roman": "sarkkarai",
+     "meaning": "sugar"
+    },
+    {
+     "word": "பொங்கல்",
+     "roman": "pongal",
+     "meaning": "rice dish"
+    }
+   ]
   }
  ],
  "practice": [
@@ -269,6 +344,11 @@
   "p3-aarav.mp3",
   "m9-aarav.mp3",
   "m10-paati.mp3",
-  "p4-slow.mp3"
+  "p4-slow.mp3",
+  "p0-paati.mp3",
+  "p1-paati.mp3",
+  "p2-paati.mp3",
+  "p3-paati.mp3",
+  "p4-paati.mp3"
  ]
 }

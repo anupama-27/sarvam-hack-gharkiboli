@@ -59,9 +59,11 @@ def seed() -> None:
         for p in data.get("phrases", []):
             learned = _ago(p["learned_days_ago"]) if p.get("learned_days_ago") is not None else "NULL"
             phrase_ids.append(conn.execute(
-                "INSERT INTO phrase (child_id, elder_id, native, roman, english, audio, best, real_audio, real_seconds,"
-                f" learned_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, {learned}, {_ago(p['days_ago'])})",
-                (child_id, elder_id, p["native"], p["roman"], p["english"], p.get("audio"), p.get("best", 0),
+                "INSERT INTO phrase (child_id, elder_id, native, roman, english, audio, her_audio, words_json, best,"
+                f" real_audio, real_seconds, learned_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, {learned},"
+                f" {_ago(p['days_ago'])})",
+                (child_id, elder_id, p["native"], p["roman"], p["english"], p.get("audio"), p.get("her_audio"),
+                 json.dumps(p["words"], ensure_ascii=False) if p.get("words") else None, p.get("best", 0),
                  p.get("real_audio"), p.get("real_seconds", 0))).lastrowid)
         for t in data.get("practice", []):
             conn.execute(f"INSERT INTO practice (phrase_id, child_id, heard, score, passed, created_at)"

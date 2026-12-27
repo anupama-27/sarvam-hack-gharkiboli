@@ -233,6 +233,11 @@ async def practise(token: str, phrase_id: int, audio_file: UploadFile = File(...
     return core.practise(child, phrase_id, await read_upload(audio_file, MAX_AUDIO_BYTES))
 
 
+@app.get("/api/c/{token}/phrases/{phrase_id}/words")
+def get_phrase_words(token: str, phrase_id: int):
+    return {"words": core.phrase_words(core.get_person(token, "child"), phrase_id)}
+
+
 @app.get("/api/c/{token}/elders/{elder_id}/quiz")
 def get_quiz(token: str, elder_id: int):
     return {"quiz": core.current_quiz(*child_and_elder(token, elder_id))}

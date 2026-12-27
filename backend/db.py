@@ -59,6 +59,8 @@ CREATE TABLE IF NOT EXISTS phrase (
     roman TEXT NOT NULL,
     english TEXT NOT NULL,
     audio TEXT,
+    her_audio TEXT,
+    words_json TEXT,
     best REAL NOT NULL DEFAULT 0,
     real_audio TEXT,
     real_seconds REAL NOT NULL DEFAULT 0,
@@ -97,10 +99,19 @@ CREATE TABLE IF NOT EXISTS quiz (
 """
 
 
+# Columns added after the first release; existing databases get them on start.
+ADDED_COLUMNS = {"phrase": {"her_audio": "TEXT", "words_json": "TEXT"}}
+
+
 def init() -> None:
     config.MEDIA_DIR.mkdir(parents=True, exist_ok=True)
     with connect() as conn:
         conn.executescript(SCHEMA)
+        for table, columns in ADDED_COLUMNS.items():
+            existing = {row["name"] for row in conn.execute(f"PRAGMA table_info({table})")}
+            for name, kind in columns.items():
+                if name not in existing:
+                    conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {kind}")
 
 
 @contextmanager

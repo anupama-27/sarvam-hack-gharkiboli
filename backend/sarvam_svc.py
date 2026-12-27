@@ -1,5 +1,6 @@
 """Thin wrapper around the Sarvam SDK. Every Sarvam call in the app goes through here."""
 import base64
+import difflib
 import json
 import os
 import re
@@ -231,6 +232,39 @@ def pick_phrase(native: str, english: str, language_name: str) -> dict:
     text, meaning = str(phrase.get("native", "")).strip(), str(phrase.get("english", "")).strip()
     # Only keep it if it really is her words, so the lesson never teaches something she didn't say.
     return {"native": text, "english": meaning} if text and meaning and squash(text) in squash(native) else {}
+
+
+def gloss(phrase: str, language_name: str) -> list[dict]:
+    """Word-by-word breakdown of a phrase: each word as written, how to say it, and what it means."""
+    system = (f"Split this {language_name} phrase into its words, in order, copying each word exactly as written. "
+              "For each give simple English-letter pronunciation and a short English meaning (1 to 4 words). "
+              'Reply with only a JSON array: [{"word": "...", "roman": "...", "meaning": "..."}]')
+    raw = chat(system, phrase, max_tokens=500, temperature=0.1)
+    match = re.search(r"\[.*\]", raw, re.DOTALL)
+    try:
+        items = json.loads(match.group(0)) if match else []
+    except json.JSONDecodeError:
+        return []
+    words = [{k: str(item.get(k, "")).strip() for k in ("word", "roman", "meaning")}
+             for item in items if isinstance(item, dict) and item.get("word")]
+    # Keep it only if the words really are the phrase, so the breakdown never invents anything.
+    if not words or squash("".join(w["word"] for w in words)) != squash(phrase):
+        return []
+    return words
+
+
+def word_check(target: str, heard: str) -> list[dict]:
+    """Which words of the target phrase Sarvam heard, for green/red feedback after a try."""
+    heard_words = [squash(w) for w in heard.split() if squash(w)]
+    heard_all = squash(heard)
+    result = []
+    for word in target.split():
+        key = squash(word)
+        if not key:
+            continue
+        best = max((difflib.SequenceMatcher(None, key, h).ratio() for h in heard_words), default=0.0)
+        result.append({"word": word.strip(" ,.?!।"), "ok": key in heard_all or best >= 0.7})
+    return result
 
 
 def make_quiz(native: str, english: str, language_name: str, elder_name: str = "") -> dict:

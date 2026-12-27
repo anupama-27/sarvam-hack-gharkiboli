@@ -153,6 +153,8 @@ def phrase_view(p: dict) -> dict:
         "roman": p["roman"],
         "english": p["english"],
         "audio_url": media_url(p["audio"]),
+        "her_audio_url": media_url(p.get("her_audio")),
+        "words": json.loads(p["words_json"]) if p.get("words_json") else None,
         "real_audio_url": media_url(p["real_audio"]),
         "best": round(p["best"], 2),
         "learned": p["learned_at"] is not None,
@@ -277,11 +279,68 @@ def learn_from(message_id: int) -> None:
             slow = save_media(sarvam_svc.narrate(picked["native"], elder["lang"], pace=0.75), "mp3")
         except SOFT_ERRORS:
             slow = None
-        db.execute("INSERT INTO phrase (child_id, elder_id, message_id, native, roman, english, audio)"
-                   " VALUES (?, ?, ?, ?, ?, ?, ?)",
-                   (m["child_id"], elder["id"], m["id"], picked["native"], roman, picked["english"], slow))
+        her = clip_from_her(m, picked["native"], elder["lang"])
+        db.execute("INSERT INTO phrase (child_id, elder_id, message_id, native, roman, english, audio, her_audio)"
+                   " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                   (m["child_id"], elder["id"], m["id"], picked["native"], roman, picked["english"], slow, her))
     except SOFT_ERRORS as error:
         log.warning("phrase extraction skipped: %s", error)
+
+
+CLIP_PASS = 0.7
+
+
+def clip_from_her(m: dict, phrase: str, lang: str) -> str | None:
+    """Cut the phrase out of her own recording, so the grandchild learns it in Paati's voice, not a narrator's."""
+    if not m.get("original_audio"):
+        return None
+    try:
+        clip = cut_phrase(audio.to_wav(read_media(m["original_audio"])), m["native"], phrase, lang)
+        return save_media(audio.to_mp3(clip), "mp3") if clip else None
+    except (*SOFT_ERRORS, HTTPException, OSError) as error:
+        log.info("no clip of her voice for this phrase: %s", error)
+        return None
+
+
+def cut_phrase(wav: bytes, transcript: str, phrase: str, lang: str) -> bytes | None:
+    """Saaras only times whole utterances, so estimate the span from where the phrase sits in her words, snap it to
+    her natural pauses, and keep the cut only if Saaras hears the phrase in it."""
+    words, target = sarvam_svc.squash(transcript), sarvam_svc.squash(phrase)
+    at = words.find(target)
+    if at < 0 or not words:
+        return None
+    length = audio.seconds(wav)
+    start, end = length * at / len(words), length * (at + len(target)) / len(words)
+    gaps = [0.0, *audio.pauses(wav), length]
+    snapped = (max([g for g in gaps if g <= start + 0.25] or [0.0]), min([g for g in gaps if g >= end - 0.25] or [length]))
+    best, best_score = None, 0.0
+    for a, b in dict.fromkeys([snapped, (max(0.0, start - 0.15), min(length, end + 0.15))]):
+        if b - a < 0.3:
+            continue
+        clip = audio.cut(wav, a, b)
+        spend()
+        heard = sarvam_svc.transcribe(clip, "clip.wav", "audio/wav", lang)
+        score = difflib.SequenceMatcher(None, sarvam_svc.squash(heard), target).ratio()
+        if score > best_score:
+            best, best_score = clip, score
+        if score >= 0.9:
+            break
+    return best if best_score >= CLIP_PASS else None
+
+
+def phrase_words(child: dict, phrase_id: int) -> list[dict]:
+    """Word-by-word breakdown, made on first request and kept."""
+    phrase = db.one("SELECT * FROM phrase WHERE id = ? AND child_id = ?", (phrase_id, child["id"]))
+    if phrase is None:
+        raise HTTPException(404, "Phrase not found")
+    if phrase["words_json"]:
+        return json.loads(phrase["words_json"])
+    elder = db.one("SELECT * FROM person WHERE id = ?", (phrase["elder_id"],))
+    spend()
+    words = sarvam_svc.gloss(phrase["native"], config.ELDER_LANGS[elder["lang"]])
+    if words:
+        db.execute("UPDATE phrase SET words_json = ? WHERE id = ?", (json.dumps(words, ensure_ascii=False), phrase_id))
+    return words
 
 
 # ---------- learning ----------
@@ -307,7 +366,8 @@ def practise(child: dict, phrase_id: int, recording: bytes) -> dict:
     elif score > phrase["best"]:
         db.execute("UPDATE phrase SET best = ? WHERE id = ?", (score, phrase_id))
     updated = db.one("SELECT * FROM phrase WHERE id = ?", (phrase_id,))
-    return {"score": round(score, 2), "passed": passed, "heard": heard, "phrase": phrase_view(updated)}
+    return {"score": round(score, 2), "passed": passed, "heard": heard, "phrase": phrase_view(updated),
+            "words": sarvam_svc.word_check(phrase["native"], heard)}
 
 
 # ---------- Paati quizzes you ----------
@@ -409,7 +469,8 @@ def answer_quiz(child: dict, quiz_id: int, recording: bytes) -> dict:
     if updated["phrase_id"]:
         db.execute("INSERT INTO practice (phrase_id, child_id, heard, score, passed) VALUES (?, ?, ?, ?, ?)",
                    (updated["phrase_id"], child["id"], heard, score, int(passed)))
-    return {"score": round(score, 2), "passed": passed, "heard": heard, "quiz": quiz_view(updated)}
+    return {"score": round(score, 2), "passed": passed, "heard": heard, "quiz": quiz_view(updated),
+            "words": sarvam_svc.word_check(q["answer_native"], heard)}
 
 
 def streak(child_id: int) -> int:

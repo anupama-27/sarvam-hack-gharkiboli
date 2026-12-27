@@ -13,6 +13,7 @@
   let attached = null; // a learned phrase that goes out in the real voice
   let signature = "";
   const results = {}; // last practice result per phrase
+  const breakdowns = {}; // open word-by-word breakdowns per phrase
 
   localStorage.setItem("gkb_token", token);
   $("micBtn").append(icon("mic"));
@@ -123,9 +124,7 @@
         el("button", { class: "link", type: "button", text: "Show a hint",
           onclick: (event) => { hint.hidden = false; event.target.remove(); } })),
       passed ? null : hint,
-      r ? el("p", { class: `result ${r.passed ? "ok" : "warn"}`,
-        text: r.passed ? `${Math.round(r.score * 100)}% match. Well said!`
-          : `${Math.round(r.score * 100)}% match. Sarvam heard “${r.heard}”. Try the hint and answer again.` }) : null,
+      r ? feedback(r, "Well said!", "Try the hint and answer again.") : null,
       passed ? el("div", { class: "row", style: "margin-top:10px" },
         el("span", { lang: elder.lang, class: "token", text: q.answer }), send) : null].filter(Boolean));
   }
@@ -401,21 +400,50 @@
         practise.replaceChildren(icon("mic"), "Practise");
       }
     });
+    const wordsLink = el("button", { class: "link", type: "button", text: breakdowns[p.id] ? "Hide words" : "Word by word" });
+    wordsLink.addEventListener("click", async () => {
+      if (breakdowns[p.id]) { delete breakdowns[p.id]; return refreshProgress(); }
+      wordsLink.textContent = "Breaking it down…";
+      try {
+        breakdowns[p.id] = p.words || (await api(`${base}/phrases/${p.id}/words`)).words;
+      } catch (error) { showError(error.message); }
+      refreshProgress().catch(() => {});
+    });
     return el("div", { class: `phrase${p.learned ? " learned" : ""}` },
       p.learned ? el("span", { class: "stamp" }, "Learned", el("br"), pct(p.best)) : null,
       el("div", { class: "script", lang: elder.lang, text: p.native }),
       p.roman ? el("div", { class: "roman", text: p.roman }) : null,
       el("div", { class: "meaning", text: p.english }),
+      breakdowns[p.id] ? wordList(breakdowns[p.id], result && result.words) : null,
       el("div", { class: "actions" },
-        p.audio_url ? voice(p.audio_url, "Slowly") : null,
-        p.real_audio_url ? voice(p.real_audio_url, `${home.me.name}'s try`) : null,
+        p.her_audio_url ? voice(p.her_audio_url, `${elder.name} says it`) : null,
+        p.her_audio_url ? voice(p.her_audio_url, "Slowly", 0.75) : (p.audio_url ? voice(p.audio_url, "Slowly") : null),
+        p.real_audio_url ? voice(p.real_audio_url, `${home.me.name}'s try`) : null),
+      el("div", { class: "actions" },
         practise,
+        wordsLink,
         p.learned ? el("button", { class: "link", type: "button", text: "Use in a message",
           onclick: () => { attached = p; renderAttached(); showTab("talk"); $("text").focus(); } }) : null),
-      result ? el("div", { class: `result ${result.passed ? "ok" : "warn"}`,
-        text: result.passed
-          ? `${pct(result.score)} match. It's yours now, and it'll go out in your real voice.`
-          : `${pct(result.score)} match. Sarvam heard “${result.heard}”. Listen again and retry.` }) : null);
+      result ? feedback(result, "It's yours now, and it'll go out in your real voice.", "Listen again and retry.") : null);
+  }
+
+  // Each word as a small card: script, how to say it, meaning. After a try, green = heard, red = missed.
+  function wordList(words, checked) {
+    if (!words.length) return el("p", { class: "muted", text: "Couldn't break this one down. Try the slow audio." });
+    const heard = (word) => checked && checked.find((c) => c.word && (word.includes(c.word) || c.word.includes(word)));
+    return el("div", { class: "words" }, ...words.map((w) => {
+      const c = heard(w.word);
+      return el("span", { class: `word${c ? (c.ok ? " hit" : " miss") : ""}` },
+        el("b", { lang: elder.lang, text: w.word }), el("i", { text: w.roman }), el("small", { text: w.meaning }));
+    }));
+  }
+
+  function feedback(r, good, bad) {
+    return el("div", { class: `result ${r.passed ? "ok" : "warn"}` },
+      el("div", { text: `${pct(r.score)} match. ${r.passed ? good : bad}` }),
+      r.words && r.words.length ? el("div", { class: "checked" },
+        el("small", { class: "muted", text: "Sarvam heard: " }),
+        ...r.words.map((w) => el("span", { class: w.ok ? "hit" : "miss", lang: elder.lang, text: w.word }))) : null);
   }
 
   async function refreshProgress() {

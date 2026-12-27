@@ -122,7 +122,7 @@ window.Awaaz = (() => {
   // One shared <audio> so only one clip plays at a time; each player is a compact button.
   const shared = new Audio();
   let active = null;
-  function voice(url, label) {
+  function voice(url, label, rate = 1) {
     const fill = el("span", { class: "vp-fill" });
     const button = el("button", { class: "vp", type: "button", "aria-label": `Play: ${label}` },
       el("span", { class: "vp-btn" }), el("span", { class: "vp-track" }, fill), el("span", { text: label }));
@@ -133,6 +133,8 @@ window.Awaaz = (() => {
         active = { button, fill };
         shared.src = url;
       }
+      shared.preservesPitch = true;
+      shared.playbackRate = rate;
       shared.play().catch(() => {});
     });
     return button;
