@@ -307,6 +307,16 @@ def connect(client, elder, phone="919800000001"):
     return phone
 
 
+def test_whatsapp_status_page_is_private_and_shows_recent_events(client, wa, monkeypatch):
+    monkeypatch.setattr(config, "JUDGE_CODE", "judge-secret-123")
+    monkeypatch.setattr(whatsapp, "request", lambda *a, **k: (_ for _ in ()).throw(whatsapp.WhatsAppError("401 bad token")))
+    assert client.get("/api/whatsapp/status").status_code == 404
+    hook(client, {"from": "919811112222", "id": "s", "type": "text", "text": {"body": "hello"}})
+    status = client.get("/api/whatsapp/status?key=judge-secret-123").json()
+    assert status["token_and_phone_id"].startswith("FAILED")
+    assert status["recent_events"][0] == {"at": status["recent_events"][0]["at"], "kind": "received text", "detail": "from …2222"}
+
+
 def test_webhook_verification_and_signature(client, monkeypatch):
     monkeypatch.setattr(config, "WA_VERIFY_TOKEN", "secret")
     ok = client.get("/webhooks/whatsapp", params={"hub.mode": "subscribe", "hub.verify_token": "secret", "hub.challenge": "42"})

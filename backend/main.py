@@ -298,9 +298,18 @@ def whatsapp_verify(request: Request):
 async def whatsapp_webhook(request: Request, tasks: BackgroundTasks):
     body = await request.body()
     if not whatsapp.signature_ok(body, request.headers.get("x-hub-signature-256")):
+        whatsapp.note("webhook REJECTED", "signature did not match WHATSAPP_APP_SECRET")
         raise HTTPException(403, "Bad signature")
     tasks.add_task(whatsapp.handle, await request.json())
     return {"ok": True}  # answer Meta at once; the voice pipeline runs after the response
+
+
+@app.get("/api/whatsapp/status")
+def whatsapp_status(key: str = ""):
+    """Diagnostics for the owner: open with ?key=<JUDGE_CODE>. Secrets are never shown; phone numbers are masked."""
+    if not is_judge_code(key):
+        raise HTTPException(404, "Not found")
+    return whatsapp.status()
 
 
 # ---------- pages ----------

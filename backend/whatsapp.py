@@ -3,6 +3,7 @@ import hashlib
 import hmac
 import logging
 import re
+from collections import deque
 
 import httpx
 from fastapi import HTTPException
@@ -13,6 +14,32 @@ log = logging.getLogger("ghar.whatsapp")
 INVITE = re.compile(r"GKB[A-Z0-9]{6}")
 STRANGER_REPLY = ("Namaste 🙏 This number delivers Ghar Ki Boli family voice messages. "
                   "Please ask your grandchild to send you your invite link.")
+# Recent webhook and send activity for the diagnostics page (in memory, phone numbers masked).
+EVENTS: deque = deque(maxlen=40)
+_PHONE = re.compile(r"\+?\d{8,15}")
+
+
+def note(kind: str, detail: str = "") -> None:
+    masked = _PHONE.sub(lambda m: "…" + m.group(0)[-4:], detail)[:300]
+    EVENTS.appendleft({"at": core.now_ts(), "kind": kind, "detail": masked})
+    log.info("whatsapp %s %s", kind, masked)
+
+
+def status() -> dict:
+    try:
+        info = request("GET", f"{config.WA_PHONE_ID}?fields=display_phone_number,verified_name").json()
+        token = f"works: {info.get('display_phone_number')} · {info.get('verified_name')}"
+    except (WhatsAppError, httpx.HTTPError) as error:
+        token = f"FAILED: {_PHONE.sub('…', str(error))[:300]}"
+    return {
+        "enabled": enabled(),
+        "token_and_phone_id": token if enabled() else "not set",
+        "app_secret": "set" if config.WA_APP_SECRET else "not set",
+        "verify_token": "set" if config.WA_VERIFY_TOKEN else "not set",
+        "bot_number": config.WA_NUMBER or "not set",
+        "connected_grandparents": db.one("SELECT COUNT(*) AS n FROM person WHERE wa_phone IS NOT NULL")["n"],
+        "recent_events": list(EVENTS),
+    }
 
 
 class WhatsAppError(RuntimeError):
@@ -34,7 +61,13 @@ def request(method: str, path: str, **kwargs) -> httpx.Response:
 
 def send(to: str, payload: dict) -> str:
     body = {"messaging_product": "whatsapp", "recipient_type": "individual", "to": to, **payload}
-    return request("POST", f"{config.WA_PHONE_ID}/messages", json=body).json()["messages"][0]["id"]
+    try:
+        wa_id = request("POST", f"{config.WA_PHONE_ID}/messages", json=body).json()["messages"][0]["id"]
+    except WhatsAppError as error:
+        note(f"send {payload.get('type')} FAILED", str(error))
+        raise
+    note(f"sent {payload.get('type')}", f"to {to}")
+    return wa_id
 
 
 def send_text(to: str, text: str) -> str:
@@ -136,13 +169,19 @@ def handle(payload: dict) -> None:
             for status in value.get("statuses", []):
                 _status(status)
             for message in value.get("messages", []):
+                note(f"received {message.get('type')}", f"from {message.get('from', '')}")
                 try:
                     _incoming(message)
-                except Exception:  # one bad message must not stop the rest of the batch
+                except Exception as error:  # one bad message must not stop the rest of the batch
+                    note("handling FAILED", f"{type(error).__name__}: {error}")
                     log.exception("could not handle WhatsApp message %s", message.get("id"))
 
 
 def _status(status: dict) -> None:
+    if status.get("status") == "failed":
+        note("delivery FAILED", "; ".join(e.get("title", "") + " " + e.get("message", "") for e in status.get("errors", [])))
+    else:
+        note(f"status {status.get('status')}")
     if status.get("status") == "played":  # she actually listened to the voice note
         db.execute("UPDATE message SET played_at = COALESCE(played_at, ?) WHERE wa_id = ?", (core.now_ts(), status["id"]))
     elif status.get("status") == "failed":
@@ -155,6 +194,8 @@ def _incoming(msg: dict) -> None:
     elder = db.one("SELECT * FROM person WHERE role = 'elder' AND wa_phone = ?", (phone,))
     invite = INVITE.search(text.upper())
     invited = invite and db.one("SELECT * FROM person WHERE role = 'elder' AND wa_code = ?", (invite.group(0),))
+    if invite and not invited:
+        note("invite code not found", invite.group(0))
     if invited:
         # A valid invite always wins, so a phone that changed hands moves to the new grandparent.
         with db.connect() as conn:
