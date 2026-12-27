@@ -397,3 +397,4 @@ def test_pages(client):
     code = client.get(f"/api/c/{token}").json()["join_link"]
     assert client.get(code).status_code == 200
     assert client.get("/c/nope").status_code == 404 and client.get("/e/nope").status_code == 404
+    assert "Privacy policy" in client.get("/privacy").text

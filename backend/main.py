@@ -314,6 +314,11 @@ def home():
     return page("index.html")
 
 
+@app.get("/privacy")
+def privacy_page():
+    return page("privacy.html")
+
+
 @app.get("/demo")
 def demo_page(request: Request):
     demo.reset_if_stale()
