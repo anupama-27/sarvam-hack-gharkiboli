@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Link expired · Ghar Ki Boli</title>
+  <link rel="stylesheet" href="/static/style.css?v=4">
+</head>
+<body>
+<div class="landing" style="max-width:560px">
+  <a class="wordmark" href="/">Ghar Ki Boli</a>
+  <div class="sheet" style="margin-top:48px">
+    <span class="eyebrow">This link no longer works</span>
+    <h2 style="margin:6px 0 10px">This family isn't on the server any more.</h2>
+    <p class="muted">The demo server starts fresh whenever it restarts, and families made before that are cleared.
+      The demo family is always there, or you can start a new family in a few seconds.</p>
+    <p class="row" style="margin-top:20px">
+      <a class="btn primary" href="/">Start a new family</a>
+      <a class="btn" href="/demo">Open the demo family</a>
+    </p>
+  </div>
+</div>
+<script>
+  // Forget a saved family link that no longer exists, so the home page stops offering it.
+  if (location.pathname.startsWith("/c/") && localStorage.getItem("gkb_token") === location.pathname.split("/")[2]) {
+    localStorage.removeItem("gkb_token");
+  }
+</script>
+</body>
+</html>

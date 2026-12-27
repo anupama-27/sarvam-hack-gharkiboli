@@ -318,6 +318,10 @@ def page(name: str) -> FileResponse:
     return FileResponse(config.FRONTEND_DIR / name, headers={"Cache-Control": "no-store"})
 
 
+def gone_page() -> FileResponse:
+    return FileResponse(config.FRONTEND_DIR / "gone.html", status_code=404, headers={"Cache-Control": "no-store"})
+
+
 @app.get("/")
 def home():
     return page("index.html")
@@ -337,19 +341,22 @@ def demo_page(request: Request):
 
 @app.get("/join/{code}")
 def join_page(code: str):
-    family_by_code(code)
+    if not db.one("SELECT id FROM family WHERE join_code = ?", (code,)):
+        return gone_page()
     return page("join.html")
 
 
 @app.get("/c/{token}")
 def child_page(token: str):
-    core.get_person(token, "child")
+    if not db.one("SELECT id FROM person WHERE token = ? AND role = 'child'", (token,)):
+        return gone_page()
     return page("child.html")
 
 
 @app.get("/e/{token}")
 def elder_page(token: str):
-    core.get_person(token, "elder")
+    if not db.one("SELECT id FROM person WHERE token = ? AND role = 'elder'", (token,)):
+        return gone_page()
     html = (config.FRONTEND_DIR / "elder.html").read_text(encoding="utf-8").replace("__TOKEN__", token)
     return HTMLResponse(html, headers={"Cache-Control": "no-store"})
 

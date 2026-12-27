@@ -55,8 +55,12 @@
   const { api, el } = Awaaz;
   const saved = localStorage.getItem("gkb_token");
   if (saved) {
-    document.getElementById("resume").hidden = false;
-    document.getElementById("resume").href = "/c/" + encodeURIComponent(saved);
+    // Only offer the saved family if it still exists on the server.
+    fetch("/api/c/" + encodeURIComponent(saved)).then((r) => {
+      if (!r.ok) return localStorage.removeItem("gkb_token");
+      document.getElementById("resume").hidden = false;
+      document.getElementById("resume").href = "/c/" + encodeURIComponent(saved);
+    });
   }
   api("/api/languages").then((langs) => {
     const select = document.getElementById("lang");
